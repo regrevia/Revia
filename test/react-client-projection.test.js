@@ -474,3 +474,37 @@ test('project-react names a contract it could not read', () => {
   )
   rmSync(workspace, { force: true, recursive: true })
 })
+
+test('a projection that fails where nothing named the fault still says which stage refused it', async () => {
+  const { manifest, workspace } = contract()
+
+  // The contract names an input record whose field list is not a list. Every
+  // check on the way there passes — schema, digest, type set — so the throw
+  // comes from the reader of the fields rather than from a check that named it.
+  const broken = structuredClone(manifest.contract)
+  const input = broken.types.find((entry) => entry.declaration_digest === manifest.contract.operations[0].input_type.declaration_digest)
+  input.declaration.body.fields = null
+  const unnamed = buildReactClientProjection(repinned(manifest, broken))
+  assert.equal(unnamed.ok, false)
+  assert.equal(unnamed.diagnostics.length, 1)
+  assert.deepEqual(Object.keys(unnamed.diagnostics[0]), ['code'])
+  assert.equal(unnamed.diagnostics[0].code, 'invalid-react-client-projection')
+
+  // The control: the contract this test mutated builds, so the refusal above
+  // is the mutation and not the fixture.
+  assert.equal(buildReactClientProjection(manifest).ok, true)
+
+  // The writer's catch-all is a different name for a different stage: the
+  // projection builds and the write cannot land, because the output's parent
+  // is a regular file rather than a directory.
+  const blocker = join(workspace, 'blocker')
+  writeFileSync(blocker, 'not a directory\n')
+  const refused = await writeReactClientProjection(manifest, { output: join(blocker, 'client') })
+  assert.equal(refused.ok, false)
+  assert.equal(refused.written, false)
+  assert.equal(refused.diagnostics.length, 1)
+  assert.equal(refused.diagnostics[0].code, 'projection-write-failed')
+  assert.equal(typeof refused.diagnostics[0].reason, 'string')
+  assert.notEqual(refused.diagnostics[0].reason, 'unknown')
+  rmSync(workspace, { force: true, recursive: true })
+})

@@ -4000,3 +4000,29 @@ No finding required a code change; none contradicted the closure claim.
     claim a typecheck of the generated sources — no TypeScript compiler runs in
     this repository's gates — a check that the ambient names are the right ones,
     or that every diagnostic the module can return is now covered.
+
+59. Two refusals in the React client projection are catch-alls, and both were
+    asserted from the source rather than driven: `buildReactClientProjection`
+    falls back to `invalid-react-client-projection` for a throw no check named,
+    and `writeReactClientProjection` falls back to `projection-write-failed`
+    with a `reason` for a write that cannot land. The second was the one a
+    reader would have got wrong: the name is the projection writer's, not a
+    `react-`prefixed variant, so a test written against the guessed name would
+    have passed only by never reaching the branch. Both are now reached through
+    the file system and the contract rather than argued. The build fallback is
+    driven by a contract whose input record carries `fields: null` after the
+    digest is re-pinned — schema, digest, type set and operation names all pass,
+    so the throw comes from reading the field list, and the diagnostic is
+    asserted to be exactly one entry whose only key is `code`, which is what
+    separates a named refusal from one that merely failed. The control is the
+    same contract unmutated, which builds. The write fallback is driven by
+    putting a regular file where the output's parent directory would be, so
+    `mkdtemp` fails with `EEXIST` after the projection has already built: the
+    result must carry `ok: false`, `written: false`, one diagnostic, the code
+    `projection-write-failed`, and a `reason` that is a string and is not the
+    literal `unknown`, because a code that reaches the catch-all with a reason
+    of `unknown` is a different fact about the failure than a named file-system
+    error. The file went from 12 cases to 13. This records that the two
+    catch-alls are reachable and report the names they publish; it does not
+    claim every throw in either function is now classified, nor that the
+    `reason` vocabulary is checked against the errors Node documents.
