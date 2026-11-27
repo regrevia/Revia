@@ -4026,3 +4026,22 @@ No finding required a code change; none contradicted the closure claim.
     catch-alls are reachable and report the names they publish; it does not
     claim every throw in either function is now classified, nor that the
     `reason` vocabulary is checked against the errors Node documents.
+
+60. `buildSemanticViewIR` wraps its whole body in one catch-all, so a reader
+    could not tell from the source whether a ledger refusal arrives under the
+    ledger's name or is folded into `invalid-semantic-view`, and no test drove
+    either refusal. Both are now measured, and the answer is the interesting
+    part: a project the ledger refuses with `invalid-fact-ledger-project`
+    reaches the caller under exactly that code, one diagnostic, no `locale`
+    field, so the fallback is for a throw no stage named and not the path a
+    refused project takes. `unsupported-semantic-view-locale` is refused before
+    the ledger runs and names the value it turned down — `fr-FR`, the empty
+    string, `null` and `7` are each carried through verbatim — and the refusal
+    has no `value`, so a caller cannot mistake a locale it does not support for
+    a projection it can read. Both cases assert their own control: the same
+    fixture with a revision the ledger accepts projects, and both supported
+    locales project, so neither refusal is the fixture failing for another
+    reason. This records what the two refusals say; it does not claim
+    `invalid-semantic-view` is unreachable — it is the fallback for a throw in
+    the mapping step, which no input here provokes — nor that the digest of a
+    refused view is defined.
