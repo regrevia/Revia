@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+import { nativeBinaryState } from './native-binary-staleness.js'
 import {
   newestWatchedSource,
   releaseBinaryPath,
@@ -144,4 +145,58 @@ test('a skipped measurement reaches the JUnit report as skipped', async (t) => {
   assert.match(result.stdout, /<skipped type="skipped" message="[^"]*is not built in this checkout"\/>/u)
   assert.match(result.stdout, /<!-- tests 1 -->/u)
   assert.match(result.stdout, /<!-- fail 0 -->/u)
+})
+
+// The two guards used to carry one predicate each, and PR #47 repaired the
+// equality case in the debug copy only: a source file carrying the binary's own
+// mtime was stale to one guard and fresh to the other, on the same tree. These
+// cases ask both the same question and require the same answer, because two
+// copies of one operator is what let the halves disagree.
+function askBoth(root) {
+  const binary = releaseBinaryPath(root)
+  const debug = nativeBinaryState(binary, join(root, 'native'))
+  const release = releaseBinaryState(root)
+  return { debug, release, binary }
+}
+
+for (const [name, offsetMs, expected] of [
+  ['newer source', 5_000, 'stale'],
+  ['equal mtime', 0, 'stale'],
+  ['older source', -5_000, 'fresh'],
+]) {
+  test(`both guards call a ${name} ${expected}`, async (t) => {
+    const root = await syntheticTree(t)
+    const source = join(root, 'native', 'revia-cli', 'src', 'main.rs')
+    await writeFile(source, 'fn main() {}\n')
+    utimesSync(source, (base + offsetMs) / second, (base + offsetMs) / second)
+    const binary = releaseBinaryPath(root)
+    await writeFile(binary, 'binary\n')
+    utimesSync(binary, base / second, base / second)
+
+    const { debug, release } = askBoth(root)
+    assert.equal(debug.state, expected)
+    assert.equal(release.state, expected)
+  })
+}
+
+test('a rewritten newer lockfile is stale to both guards', async (t) => {
+  const root = await syntheticTree(t)
+  const source = join(root, 'native', 'revia-cli', 'src', 'main.rs')
+  await writeFile(source, 'fn main() {}\n')
+  utimesSync(source, (base - 10_000) / second, (base - 10_000) / second)
+  const lockfile = join(root, 'native', 'Cargo.lock')
+  await writeFile(lockfile, 'version = 4\n')
+  utimesSync(lockfile, (base + 20_000) / second, (base + 20_000) / second)
+  const binary = releaseBinaryPath(root)
+  await writeFile(binary, 'binary\n')
+  utimesSync(binary, base / second, base / second)
+
+  // Before the two copies were merged this tree read `fresh` in both guards:
+  // `Cargo.lock` was outside the watched set, and the hosted lane builds with
+  // `--locked`, so the lockfile is exactly what the binary was built against.
+  const { debug, release } = askBoth(root)
+  assert.equal(debug.state, 'stale')
+  assert.equal(release.state, 'stale')
+  assert.equal(debug.reason, 'source-newer')
+  assert.equal(release.newer, lockfile)
 })

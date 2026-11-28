@@ -4045,3 +4045,35 @@ No finding required a code change; none contradicted the closure claim.
     `invalid-semantic-view` is unreachable — it is the fallback for a throw in
     the mapping step, which no input here provokes — nor that the digest of a
     refused view is defined.
+
+61. The two staleness guards — the debug one in
+    `test/native-binary-staleness.js` and the release one in
+    `test/release-binary-state.js` — each walked `native/` for the newest
+    `.rs`/`.toml` and each decided "rebuild" from it, so one rule had two
+    implementations and neither was exercised on the case that matters. Two
+    faults followed from the copy rather than from the rule. A rewritten
+    `native/Cargo.lock` pins a different crate graph and neither copy watched
+    it, so a binary linked against the old graph read as fresh on both sides.
+    And a source file restored out of an archive keeps its bytes and takes an
+    mtime at or before the binary's, which a comparison of times cannot see:
+    the file's *order* is not its *identity*. `test/native-build-input.js` now
+    holds the watched set once — `.rs`, `.toml`, `Cargo.lock`, skipping
+    `target` — and both guards call `binaryBuildState(binaryPath, sourceRoot)`
+    on it, so a repair lands in the predicate or it lands nowhere. The decision
+    gained a second layer: a guard that has just built records
+    `buildInputFingerprint(sourceRoot)` beside the binary, one line per watched
+    path and the sha256 of its bytes in path order, at
+    `<binary>.build-inputs` in build output that no commit carries; when a
+    record is there it is the answer, and a recorded digest that no longer
+    matches the tree is `build-input-changed` whatever the timestamps say. The
+    record is written after a build because that is the only moment a process
+    knows what it built from, and the timestamp comparison stays for the trees
+    nothing recorded. What this keeps: the two reasons are named, the watched
+    set is one copy, and nine cases in
+    `test/native-binary-staleness.test.js` pin the relations without spawning
+    `cargo`, including the tree with no record, which still reads as reusable
+    on a restored older mtime — that is issue 48's remaining hole asserted as a
+    behaviour, so closing it flips an assertion rather than adding a case. What
+    it does not claim: every binary carries a record (only a build through the
+    guard writes one), or that a fingerprint is immune to a source file
+    rewritten with its own bytes restored later.

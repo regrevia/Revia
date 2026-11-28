@@ -10,7 +10,10 @@ import test from 'node:test'
 import { parseExecutableGrammar } from '../src/toolchain/executable-grammar.js'
 import { tokenizeCompactSource } from '../src/toolchain/compact-lexer.js'
 import { parseProgram } from '../src/toolchain/parser.js'
-import { isNativeBinaryStale } from './native-binary-staleness.js'
+import {
+  nativeBinaryState,
+  recordNativeBuildInputs,
+} from './native-binary-staleness.js'
 
 const ROOT = resolve(new URL('..', import.meta.url).pathname)
 const NATIVE_ROOT = join(ROOT, 'native')
@@ -373,17 +376,27 @@ test('native dependency scan skips only the Darwin target header', () => {
 
 // A binary that merely exists is not the tree: an older one answers for source
 // it was never built from, and the suite reports the disagreement as a product
-// defect. The decision is `isNativeBinaryStale`, shared with the release guard
-// and asserted at its boundary in `native-binary-staleness.test.js`, because a
-// tree restored from an archive can land the newest source on the binary's own
-// mtime and an inline `>` read that as fresh.
+// defect. The decision is the one in `native-build-input.js`, shared with the
+// release guard and asserted at its boundary in `native-binary-staleness.test.js`,
+// because a tree restored from an archive can land the newest source on the
+// binary's own mtime and an inline `>` read that as fresh.
+//
+// A rebuild says why. It used to arrive as a compile with no account of itself,
+// so the cost of the equality case could not be counted — how often a build
+// happens because the source merely shares the binary's timestamp was a number
+// nobody could produce. One line on stderr, once per rebuilding binary, makes it
+// greppable: `revia build: rebuilding <binary> (<reason>)`. The reasons are the
+// shared vocabulary, so `source-equal` and `build-input-changed` are the two that
+// name the cases a timestamp comparison cannot separate.
 function ensureNativeBinary() {
-  const stale = isNativeBinaryStale(NATIVE_BINARY, NATIVE_ROOT)
-  if (!stale) return
+  const decided = nativeBinaryState(NATIVE_BINARY, NATIVE_ROOT)
+  if (decided.state === 'fresh') return
+  process.stderr.write(`revia build: rebuilding ${NATIVE_BINARY} (${decided.reason})\n`)
   execFileSync('cargo', ['build', '--workspace', '--offline'], {
     cwd: NATIVE_ROOT,
     env: { ...process.env, CARGO_INCREMENTAL: '0' },
   })
+  recordNativeBuildInputs(NATIVE_BINARY, NATIVE_ROOT)
 }
 
 function dependencyLinesForScan(output, platform, binaryPath) {
@@ -520,12 +533,16 @@ function isDarwinDependencyHeader(line, binaryPath) {
 }
 
 function ensureNativeConformanceBinary() {
-  const stale = isNativeBinaryStale(NATIVE_CONFORMANCE_BINARY, NATIVE_ROOT)
-  if (!stale) return
+  const decided = nativeBinaryState(NATIVE_CONFORMANCE_BINARY, NATIVE_ROOT)
+  if (decided.state === 'fresh') return
+  process.stderr.write(
+    `revia build: rebuilding ${NATIVE_CONFORMANCE_BINARY} (${decided.reason})\n`,
+  )
   execFileSync('cargo', ['build', '--workspace', '--offline'], {
     cwd: NATIVE_ROOT,
     env: { ...process.env, CARGO_INCREMENTAL: '0' },
   })
+  recordNativeBuildInputs(NATIVE_CONFORMANCE_BINARY, NATIVE_ROOT)
 }
 
 const NATIVE_RUN_TIMEOUT_MS = 120000

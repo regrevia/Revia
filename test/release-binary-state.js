@@ -1,6 +1,3 @@
-import { readdirSync, statSync } from 'node:fs'
-import { join } from 'node:path'
-
 // Four test files measure the shipped binary `native/target/release/revia` for
 // claims the documentation makes about it: exit 66 for an unreadable input, the
 // usage banner on exit 64, exit 65 for a rejected source, the wildcard-binding
@@ -34,61 +31,44 @@ import { join } from 'node:path'
 // legitimately has no build output while stopping the run from implying it
 // measured everything.
 //
-// The watched set is the one the debug guard uses: every `.rs` and `.toml` under
-// `native/`, skipping `target` so build output cannot make the source look
-// newer than the binary it produced.
+// The watched set is not repeated here: `native-build-input.js` holds one copy
+// of it — every `.rs` and `.toml` under `native/` plus `native/Cargo.lock`,
+// skipping `target` so build output cannot make the source look newer than the
+// binary it produced — and both guards decide on that one set. A lockfile
+// rewrite changes which crate versions the build links, so a tree that pinned a
+// different graph was reading as fresh in both copies until they were merged.
+
+import { readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { binaryBuildState, newestBuildInput } from './native-build-input.js'
 
 const RELEASE_PARTS = ['native', 'target', 'release', 'revia']
-const WATCHED_EXTENSIONS = ['.rs', '.toml']
-const SKIPPED_DIRECTORIES = new Set(['target'])
 
 export function releaseBinaryPath(repositoryRoot) {
   return join(repositoryRoot, ...RELEASE_PARTS)
 }
 
-// The newest watched source, as a path and an mtime. A directory that cannot be
-// read is skipped rather than treated as absent source: this decides whether to
-// measure, and refusing to answer would turn a permission problem into a silent
-// pass, which is the fault this file exists to remove.
-export function newestWatchedSource(
-  directory,
-  { statSyncImpl = statSync, readdirSyncImpl = readdirSync } = {},
-) {
-  let newest = null
-  const walk = (current) => {
-    let entries
-    try {
-      entries = readdirSyncImpl(current, { withFileTypes: true })
-    } catch {
-      return
-    }
-    for (const entry of entries) {
-      const path = join(current, entry.name)
-      if (entry.isDirectory()) {
-        if (SKIPPED_DIRECTORIES.has(entry.name)) continue
-        walk(path)
-        continue
-      }
-      if (!WATCHED_EXTENSIONS.some((extension) => entry.name.endsWith(extension))) continue
-      let stats
-      try {
-        stats = statSyncImpl(path)
-      } catch {
-        continue
-      }
-      if (newest === null || stats.mtimeMs > newest.mtimeMs) {
-        newest = { path, mtimeMs: stats.mtimeMs }
-      }
-    }
-  }
-  walk(directory)
-  return newest
+// The newest watched build input, as a path and an mtime, or `null` when the
+// tree holds none. A directory that cannot be read is skipped rather than
+// treated as absent source: this decides whether to measure, and refusing to
+// answer would turn a permission problem into a silent pass, which is the fault
+// this file exists to remove. The walk and the watched set are the shared ones.
+export function newestWatchedSource(directory, options = {}) {
+  return newestBuildInput(directory, { onUnreadable: 'skip', ...options })
 }
 
 // `absent` — there is no binary to measure.
-// `stale`  — the binary is older than the newest watched source, so it answers
-//            for source it was not built from.
+// `stale`  — the binary cannot be shown to answer for the source on disk, so it
+//            answers for source it was not built from.
 // `fresh`  — measure it.
+//
+// The comparison is `binaryBuildState`'s, the same one the debug guard uses, so
+// the two guards cannot disagree about a tree the way they did about an equal
+// mtime. What stays local is this guard's report: a binary that is a directory is
+// `absent` with `unreadable: 'not-a-file'`, and a source tree it may not enter is
+// `stale` with the directory named, because both are skips to write down rather
+// than faults to raise.
 export function releaseBinaryState(
   repositoryRoot,
   { statSyncImpl = statSync, readdirSyncImpl = readdirSync } = {},
@@ -98,23 +78,40 @@ export function releaseBinaryState(
   try {
     stats = statSyncImpl(binary)
   } catch (error) {
-    if (error?.code === 'ENOENT') return { state: 'absent', binary }
-    return { state: 'absent', binary, unreadable: error?.code ?? 'unknown' }
+    if (error?.code === 'ENOENT') return { state: 'absent', reason: 'absent', binary }
+    return { state: 'absent', reason: 'binary-unreadable', binary, unreadable: error?.code ?? 'unknown' }
   }
-  if (!stats.isFile()) return { state: 'absent', binary, unreadable: 'not-a-file' }
-  const source = newestWatchedSource(join(repositoryRoot, 'native'), {
+  if (!stats.isFile()) return { state: 'absent', reason: 'binary-not-a-file', binary, unreadable: 'not-a-file' }
+  const decided = binaryBuildState(binary, join(repositoryRoot, 'native'), {
     statSyncImpl,
     readdirSyncImpl,
+    onUnreadableSource: 'unmeasured',
   })
-  if (source !== null && source.mtimeMs > stats.mtimeMs) {
-    return { state: 'stale', binary, newer: source.path }
+  if (decided.state === 'absent') return { state: 'absent', reason: 'absent', binary }
+  if (decided.state === 'stale') {
+    return {
+      state: 'stale',
+      reason: decided.reason,
+      binary,
+      ...(decided.newer === undefined ? {} : { newer: decided.newer }),
+      ...(decided.unmeasured === undefined ? {} : { unreadable: 'unreadable-source', unmeasured: decided.unmeasured }),
+    }
   }
-  return { state: 'fresh', binary }
+  return { state: 'fresh', reason: decided.reason, binary }
 }
 
 // One sentence for `context.skip()`, naming the file so a reader of the report
 // knows what was not measured instead of guessing.
 export function releaseBinarySkipReason(result) {
+  if (result.state === 'stale' && result.unmeasured !== undefined) {
+    return `${result.binary} cannot be shown to answer for the source in ${result.unmeasured}, which could not be read`
+  }
+  if (result.state === 'stale' && result.reason === 'source-equal') {
+    return `${result.binary} carries the same timestamp as ${result.newer}, so it answers for source it was not built from`
+  }
+  if (result.state === 'stale' && result.reason === 'build-input-changed') {
+    return `${result.binary} was built from different inputs than ${result.newer}, so it answers for source it was not built from`
+  }
   if (result.state === 'stale') {
     return `${result.binary} is older than ${result.newer}, so it answers for source it was not built from`
   }

@@ -651,6 +651,7 @@
     "test/module-surface-corpus.test.js",
     "test/native-binary-staleness.js",
     "test/native-binary-staleness.test.js",
+    "test/native-build-input.js",
     "test/native-lexer-parser.test.js",
     "test/portable-bytecode-process.test.js",
     "test/portable-bytecode.test.js",
