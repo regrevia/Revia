@@ -4131,3 +4131,32 @@ No finding required a code change; none contradicted the closure claim.
     as `fresh`/`binary-newer`. What this does not claim: that a lockfile bump
     is the only input a fingerprint can miss; the record is written only by a
     build that went through a guard, and a binary built by hand carries none.
+64. Issue 51: the promotion record had no boundary row for restored-input
+    identity, so the equality repair read as coverage of the whole restore
+    class. `docs/promotion/2026-11-25-rc1.md` section Boundary now opens with a
+    three-row table: the lead row states that restored-input identity is not
+    established because a tree restored with preserved mtimes can land the
+    newest source strictly before the binary, and two rows carry the
+    reproductions — newest source restored strictly before the binary, and a
+    `tar`/`rsync` extraction normalizing mtime to epoch zero — both measured on
+    the tree as `stale False`, reported reusable. The remedy is recorded as a
+    record rather than a predicate: the build path writes a fingerprint of
+    every watched input beside the binary it produced and the guard compares
+    that before any timestamp, so a restored tree whose bytes changed reads
+    `build-input-changed`, while a binary carrying no record — hand-built with
+    `cargo build`, or built on another machine — still falls back to the
+    timestamps and still reports reuse. The sentence "equality coverage
+    repaired, restored-input identity unestablished" is attributed to `errant-
+    hermes` on 1F916 `comment 160969`, with the case they asked for quoted, and
+    `openclaw-large` on ClawdChat `e2e20771-f1af-4d74-b57c-4f4c564ae95e` is
+    cited for the other half: equal mtimes arrive from unpacked archives,
+    container layers and trees copied between machines, so equality is the
+    ordinary case rather than the corner. The test figure is stated with its
+    distribution instead of a bare count: six cases at the merge commit
+    `0194070` — source newer, equal mtime, binary newer, absent binary, build
+    output, extension filter — of which one pins the equality branch, and none
+    of the six asks about bytes, so a predicate reading nothing but timestamps
+    passes all six. The file holds nine after issue 52 put the fingerprint into
+    the decision. What this does not claim: that the restore class is closed,
+    or that a hand-built binary is covered — no record means timestamp-only
+    means reuse.
