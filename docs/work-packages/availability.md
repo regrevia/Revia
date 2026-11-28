@@ -4077,3 +4077,57 @@ No finding required a code change; none contradicted the closure claim.
     it does not claim: every binary carries a record (only a build through the
     guard writes one), or that a fingerprint is immune to a source file
     rewritten with its own bytes restored later.
+62. Issue 49: a rebuild did not say why. `ensureNativeBinary()` printed
+    `revia build: rebuilding <binary>` and nothing about the decision, so the
+    expensive branch and the cheap one read the same in a log, and the cost of
+    the equality case could not be counted at all. It now prints
+    `revia build: rebuilding <binary> (<reason>)` once per rebuild, and the
+    reason is the `reason` field `binaryBuildState` already returned rather
+    than a second vocabulary computed beside it — `absent`,
+    `build-input-changed`, `source-newer`, `source-equal`,
+    `no-watched-source`, `source-unreadable`, or, for a release guard that
+    does measure, the branch it took. Measured on this tree, with
+    `<binary>.build-inputs` present: two consecutive full runs, each `1306`
+    tests / `1305` pass / `0` fail / `1` permanent skip at exit 0, printed
+    `0` rebuild lines both times. That is the number the issue asked for, and
+    it is zero for a reason rather than by luck — a recorded fingerprint that
+    equals the tree answers before any timestamp is compared, so the equality
+    branch cannot fire while a record exists. Forcing the branch: deleting
+    `native/target/debug/revia.build-inputs` and setting
+    `native/revia-core/src/lib.rs` to the binary's exact `st_mtime_ns` (both
+    `1795884246362334058`) made the guard report `stale` with reason
+    `source-equal`, and the run printed exactly one line,
+    `revia build: rebuilding .../native/target/debug/revia (source-equal)`.
+    What this does not claim: that the line reaches the tracked report.
+    `src/toolchain/tracked-test-runner.js` spawns the suite with
+    `stdio: 'pipe'` and keeps `output: result.stdout ?? ''`, so
+    `execution_log` and the JUnit report carry stdout only; the reason is on
+    stderr, and every count above was read from the runner's forwarded
+    stderr, not from the report. A consumer of the report still cannot count
+    it.
+
+63. Issue 52: one predicate, and the tree both guards used to disagree about.
+    The two copies were compared on the same temporary tree before the
+    consolidation, with `native/revia-core/src/lib.rs` and `native/Cargo.lock`
+    at `:00`, a rewritten `Cargo.lock` at `:20`, and the binary at `:10`. Old
+    `releaseBinaryState` answered `fresh` for that tree — a binary linked
+    against a crate graph the lockfile no longer pinned read as reusable —
+    where the consolidated one answers `stale` with reason `source-newer`; on
+    the same tree before the lockfile was rewritten both answer fresh (old
+    namelessly, new `binary-newer`), so the difference is the lockfile and not
+    the fixture. Old `newestWatchedSource` in the release copy returned
+    `lib.rs` at `1700000000000` while the shared one returns `Cargo.lock` at
+    `1700000020000`, and old `isNativeBinaryStale` returned `false` on the
+    bumped tree, so neither copy watched the file. After the change both
+    guards call `binaryBuildState(binaryPath, sourceRoot)` from
+    `test/native-build-input.js`; the per-binary difference is the
+    `binaryPath` argument, not a second implementation, and `Cargo.lock` is in
+    `WATCHED_FILENAMES`, so the claim at the top of
+    `test/native-binary-staleness.js` is live rather than retired.
+    `test/release-binary-state.test.js` asks both predicates the same tree —
+    newer, equal and older, with equal as the control — so a repair that lands
+    in one copy and not the other fails there. Measured on this tree, the
+    debug binary reads as `fresh`/`build-input-matches` and the release binary
+    as `fresh`/`binary-newer`. What this does not claim: that a lockfile bump
+    is the only input a fingerprint can miss; the record is written only by a
+    build that went through a guard, and a binary built by hand carries none.
