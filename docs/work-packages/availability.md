@@ -4186,6 +4186,17 @@ No finding required a code change; none contradicted the closure claim.
     length other than four refused at `bytecode.rs:418`, and `vm.rs:411` reads
     the branch payload out of the source register without writing it back, so a
     bound value has no register to land in even if an artifact carried one.
+    None of this is a limit of the compact surface alone: the canonical graph
+    carries the same refusal, which is the thing that rules out a smaller
+    window the issue asks about. Rendering `read-check.re` to canonical text,
+    then hand-editing one line so the `ok` branch writes with the matched
+    `let`'s label as the data endpoint while every identity still agrees with
+    its uid, `revia check` stops with exit `65` and
+    `unknown-value-endpoint`, because `check_call` resolves each argument
+    endpoint only against `graph.literals` (`graph.rs:705`) and a `let` binds
+    the uid of a capability call rather than a literal. So no source form in
+    `0.1` hands a matched value to an effect: the compact parser will not name
+    it, and the graph checker will not take the name once written.
     The path that works in `0.1` is one capability invoke, a match on its
     result, and `process.exit` in both branches, which is what
     `examples/hello.re` compiles to. `--print-values` is not the workaround the
@@ -4199,4 +4210,7 @@ No finding required a code change; none contradicted the closure claim.
     the `process.exit`-only branch tail, so the second program needs the
     binding, a register to bind into, and a branch that may end in any
     capability call. The QUICKSTART sentence stating that a matched value
-    cannot be named stays until those land.
+    cannot be named stays until those land. Every refusal above was re-measured
+    against the release binary before this entry landed, and the full tracked
+    suite passes on the clean tree that carries it -- 1306 cases, 1305 passing,
+    1 permanent skip, no rebuild.
