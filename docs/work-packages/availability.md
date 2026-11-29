@@ -4160,3 +4160,43 @@ No finding required a code change; none contradicted the closure claim.
     the decision. What this does not claim: that the restore class is closed,
     or that a hand-built binary is covered — no record means timestamp-only
     means reuse.
+65. Issue 55: the quickstart's second program reads a file and cannot print
+    what it read. `0.1` has no way to name a matched value, and this entry
+    separates that ceiling from the two gates around it that any smaller fix
+    would still have to cross. Measured on the release binary against
+    `examples/read-check.re` copied to a scratch directory. The parser refuses
+    the binding at `parser.rs:181`, where `parse_match` takes the `ok`/`err`
+    payload with `cursor.expect("_")` and reports `expected:"_"`, so
+    `ok(%data) => ...` stops with exit `65` and a
+    `re.native-parser-result@0.1.0` document. Two further gates sit behind that
+    first one. A branch whose body calls a capability -- the `ok` arm writing
+    through `@stdout.write` while the `err` arm keeps `process.exit(3)` --
+    passes `revia check` with exit `0` and `statement_count:2`, then fails
+    `revia compile` with exit `65` and `bytecode-process-status-required`,
+    because `process_status_literal` (`bytecode.rs:326`) accepts only a
+    `process.exit@0.1.0` call as a branch tail. A program that names the read
+    in one statement and the write in another -- two `Let`s followed by a match
+    -- fails `revia compile` with exit `65` and
+    `bytecode-statement-shape-unsupported`, because `validate_graph_shape`
+    (`bytecode.rs:300`) requires exactly two statements: one `Let` whose value
+    the `Return` matches. Neither gate is a shape some other artifact profile
+    buys, because `re.native-bytecode@0.1.0` is the only profile
+    (`bytecode.rs:404`), `validate_artifact_shape` pins the opcode pattern to
+    `[InvokeCapability, BranchResult, ReturnStatus, ReturnStatus]` with a
+    length other than four refused at `bytecode.rs:418`, and `vm.rs:411` reads
+    the branch payload out of the source register without writing it back, so a
+    bound value has no register to land in even if an artifact carried one.
+    The path that works in `0.1` is one capability invoke, a match on its
+    result, and `process.exit` in both branches, which is what
+    `examples/hello.re` compiles to. `--print-values` is not the workaround the
+    issue asks for: `execute <source> <input-digest> --print-values` exits `0`
+    and prints the payload as `invocation_values` beside `program_stdout:""`,
+    and the flag is documented as evidence output only -- no guest value is
+    stored and the receipt digest is unchanged -- so it surfaces the value to a
+    reader of the result document without giving the program a way to print it.
+    What this does not claim: that the binding is the whole gap. Landing it as
+    `BranchResult { destination }` still leaves the two-statement ceiling and
+    the `process.exit`-only branch tail, so the second program needs the
+    binding, a register to bind into, and a branch that may end in any
+    capability call. The QUICKSTART sentence stating that a matched value
+    cannot be named stays until those land.
