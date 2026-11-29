@@ -4265,4 +4265,5 @@ No finding required a code change; none contradicted the closure claim.
     not name is refused by `test/public-source-transition.test.js`, which is
     how the first attempt at this step was caught. Measured on this tree after
     the change: the two guard suites pass 21 cases with no failure, and the
-    tracked suite passes 1308 cases with 0 failures.
+    tracked suite passes 1308 cases with no failure beyond the one permanent
+    skip.
