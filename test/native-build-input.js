@@ -36,12 +36,18 @@ import { join } from 'node:path'
 // from a clock that a restore rewrote. `buildInputFingerprint` hashes the name
 // and contents of every watched input, the build path writes that digest beside
 // the binary it just produced, and `binaryBuildState` compares the recorded
-// digest before it looks at any timestamp. The timestamp predicate stays as the
-// fallback for a binary carrying no record — a release artefact built elsewhere,
-// or a debug binary from before this layer existed — so an absent record degrades
-// to the old answer rather than to a rebuild on every run. The record lives at
-// `<binary>.build-inputs`, which is build output: no commit carries it, so it
-// cannot dirty the tree or reach the provenance gate.
+// digest before it looks at any timestamp.
+//
+// An absent record is not a fallback, it is the absence of evidence, and this
+// module answers for evidence: a binary carrying no record is `stale`, and the
+// reason says so (`build-input-unrecorded`) rather than handing the decision back
+// to a clock a restore rewrites. So the cost is one rebuild on a tree that was
+// never recorded — a fresh clone, or a release artefact built elsewhere — and it
+// is paid once, because the build writes the record. What the guard will not do
+// is reuse a binary it cannot justify while reporting a reason that reads like a
+// measurement. The record lives at `<binary>.build-inputs`, which is build output:
+// no commit carries it, so it cannot dirty the tree or reach the provenance gate —
+// and that is exactly why a clone arrives without one.
 
 const WATCHED_EXTENSIONS = ['.rs', '.toml']
 // A lockfile is not an extension: `native/Cargo.lock` decides which crate
@@ -255,5 +261,11 @@ export function binaryBuildState(
   if (newest.mtimeMs === binaryMtimeMs) {
     return { state: 'stale', reason: 'source-equal', newer: newest.path }
   }
-  return { state: 'fresh', reason: 'binary-newer' }
+  // Nothing recorded what this binary was linked from, so no timestamp can stand
+  // in for it. `source-newer` and `source-equal` survive because the clock there
+  // only ever adds a rebuild it can justify; this branch would be the one that
+  // reads the same clock as evidence of a match. Row D of issue 56 — a source
+  // restored strictly before the binary — is exactly this shape, and the two
+  // repairs are mutually exclusive: rebuild, or write the record.
+  return { state: 'stale', reason: 'build-input-unrecorded', newer: newest.path }
 }

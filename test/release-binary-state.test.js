@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { nativeBinaryState } from './native-binary-staleness.js'
+import { nativeBinaryState, recordNativeBuildInputs } from './native-binary-staleness.js'
 import {
   newestWatchedSource,
   releaseBinaryPath,
@@ -53,6 +53,7 @@ test('a binary newer than every watched source is the only one measured', async 
   await writeFile(binary, 'binary\n')
   utimesSync(source, base / second, base / second)
   utimesSync(binary, (base + second) / second, (base + second) / second)
+  recordNativeBuildInputs(binary, join(root, 'native'))
 
   assert.equal(releaseBinaryState(root).state, 'fresh')
 })
@@ -88,6 +89,7 @@ test('build output never makes a fresh binary look stale', async (t) => {
   utimesSync(source, base / second, base / second)
   utimesSync(binary, (base + second) / second, (base + second) / second)
   utimesSync(artifact, (base + 60 * second) / second, (base + 60 * second) / second)
+  recordNativeBuildInputs(binary, join(root, 'native'))
 
   assert.equal(newestWatchedSource(join(root, 'native')).path, source)
   assert.equal(releaseBinaryState(root).state, 'fresh')
@@ -172,6 +174,11 @@ for (const [name, offsetMs, expected] of [
     const binary = releaseBinaryPath(root)
     await writeFile(binary, 'binary\n')
     utimesSync(binary, base / second, base / second)
+    // The reuse arm records what the binary was linked from. Without a record a
+    // binary older than no source is `build-input-unrecorded` in both guards —
+    // issue 56's row D — and that answer is pinned by its own case below rather
+    // than borrowed here, so this loop keeps measuring the comparison.
+    if (expected === 'fresh') recordNativeBuildInputs(binary, join(root, 'native'))
 
     const { debug, release } = askBoth(root)
     assert.equal(debug.state, expected)
@@ -199,4 +206,33 @@ test('a rewritten newer lockfile is stale to both guards', async (t) => {
   assert.equal(release.state, 'stale')
   assert.equal(debug.reason, 'source-newer')
   assert.equal(release.newer, lockfile)
+})
+
+test('a record-less binary older than the source is stale to both guards', async (t) => {
+  const root = await syntheticTree(t)
+  const source = join(root, 'native', 'revia-cli', 'src', 'main.rs')
+  await writeFile(source, 'fn main() {}\n')
+  utimesSync(source, (base - 5_000) / second, (base - 5_000) / second)
+  const binary = releaseBinaryPath(root)
+  await writeFile(binary, 'binary\n')
+  utimesSync(binary, base / second, base / second)
+
+  // Issue 56's row D: source restored strictly before the binary, and nothing
+  // beside the binary saying what it was linked from. Reading the order as a
+  // match here is what a clone or a release artefact built elsewhere gets, and
+  // it reports `fresh` for a binary no record justifies.
+  const { debug, release } = askBoth(root)
+  assert.equal(debug.state, 'stale')
+  assert.equal(debug.reason, 'build-input-unrecorded')
+  assert.equal(debug.newer, source)
+  assert.equal(release.state, 'stale')
+  assert.equal(release.reason, 'build-input-unrecorded')
+  assert.equal(release.newer, source)
+
+  // The report has to carry the cost, because the skip sentence is all a reader
+  // of the suite sees: a clone that pays one rebuild and a tree that reuses a
+  // binary it cannot justify must be distinguishable there.
+  const reason = releaseBinarySkipReason(release)
+  assert.match(reason, /carries no record of the inputs it was built from/u)
+  assert.match(reason, /rebuild it to write one$/u)
 })

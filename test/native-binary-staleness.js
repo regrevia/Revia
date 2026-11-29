@@ -24,8 +24,10 @@ export function newestWatchedSource(directory, options = {}) {
 
 // Whether `binaryPath` has to be rebuilt before it may be measured, and why.
 // `reason` is one of `absent`, `build-input-changed`, `build-input-matches`,
-// `source-newer`, `source-equal`, `source-unreadable`, `no-watched-source`,
-// `binary-newer`; the equality and changed-input reasons both mean rebuild.
+// `build-input-unrecorded`, `source-newer`, `source-equal`, `source-unreadable`,
+// `no-watched-source`; the equality, changed-input and unrecorded reasons all
+// mean rebuild, and only `build-input-matches` and `no-watched-source` mean the
+// binary may be measured.
 export function nativeBinaryState(binaryPath, sourceRoot, options = {}) {
   return binaryBuildState(binaryPath, sourceRoot, options)
 }

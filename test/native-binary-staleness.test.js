@@ -16,20 +16,22 @@ import {
 // that as fresh. These cases pin the relations the decision has to separate
 // without spawning a compiler.
 //
-// Nine cases, and the shape is worth stating because a count without one reads
-// as coverage: three pin the comparison itself — source newer, source sharing the
-// binary's mtime, binary newer — and two pin the changed-input decision below,
-// one with a recorded fingerprint and one without. The other four are the absent
-// binary, build output, the extension filter and the lockfile, which are
-// questions about the watched set rather than about the comparison.
+// Ten cases, and the shape is worth stating because a count without one reads as
+// coverage: three pin the comparison itself — source newer, source sharing the
+// binary's mtime, binary newer — and what a recorded tree does with them. The
+// other seven are the changed-input decision, the absent binary, build output,
+// the extension filter and the lockfile, which are questions about the watched
+// set rather than about the comparison.
 //
-// The changed-input pair is the honest part. A source file restored from an
+// The changed-input cases are the honest part. A source file restored from an
 // archive keeps its bytes and takes an mtime older than the binary's, so a guard
 // reading only times reuses a binary that names source it does not hold. The
-// fingerprint `recordNativeBuildInputs` writes beside the binary closes that, and
-// the first case asserts it. The second case asserts what a tree with no record
-// still does — reuse — so issue 48's remaining gap is a pinned behaviour and a
-// repair flips an assertion here instead of adding a case.
+// fingerprint `recordNativeBuildInputs` writes beside the binary closes that for
+// a tree that recorded. A tree that did not — a fresh clone, or a binary built
+// before this layer existed — has no bytes to compare, and the pair below pins
+// that it answers `stale`/`build-input-unrecorded` rather than reading a
+// timestamp as a match, and that writing the record is what turns it back into a
+// reuse. Issue 56 flipped the assertion that used to pin the reuse.
 
 const BASE_MTIME_MS = 1_700_000_000_000
 
@@ -77,11 +79,14 @@ test('a source file sharing the binary mtime makes it stale', () => {
 test('a binary newer than the watched source is reused', () => {
   const { root, cleanup } = makeTree()
   try {
-    const source = join(root, 'native', 'revia-core', 'src', 'lib.rs')
-    const binary = join(root, 'native', 'target', 'debug', 'revia')
+    const native = join(root, 'native')
+    const source = join(native, 'revia-core', 'src', 'lib.rs')
+    const binary = join(native, 'target', 'debug', 'revia')
     writeFileAt(source, BASE_MTIME_MS)
     writeFileAt(binary, BASE_MTIME_MS + 1_000, 'binary\n')
-    assert.equal(isNativeBinaryStale(binary, join(root, 'native')), false)
+    recordNativeBuildInputs(binary, native)
+    assert.equal(isNativeBinaryStale(binary, native), false)
+    assert.equal(nativeBinaryState(binary, native).reason, 'build-input-matches')
   } finally {
     cleanup()
   }
@@ -106,6 +111,7 @@ test('build output does not count as watched source', () => {
     const binary = join(root, 'native', 'target', 'debug', 'revia')
     writeFileAt(source, BASE_MTIME_MS)
     writeFileAt(binary, BASE_MTIME_MS + 1_000, 'binary\n')
+    recordNativeBuildInputs(binary, join(root, 'native'))
     writeFileAt(join(root, 'native', 'target', 'debug', 'generated.rs'), BASE_MTIME_MS + 5_000)
     assert.equal(isNativeBinaryStale(binary, join(root, 'native')), false)
   } finally {
@@ -145,7 +151,7 @@ test('source bytes that changed under a restored older mtime are stale', () => {
   }
 })
 
-test('without a recorded fingerprint a restored older mtime still reads as reusable', () => {
+test('without a recorded fingerprint a restored older mtime is stale', () => {
   const { root, cleanup } = makeTree()
   try {
     const native = join(root, 'native')
@@ -153,11 +159,39 @@ test('without a recorded fingerprint a restored older mtime still reads as reusa
     const binary = join(native, 'target', 'debug', 'revia')
     writeFileAt(source, BASE_MTIME_MS, 'fn main() { let a = 65; }\n')
     writeFileAt(binary, BASE_MTIME_MS + 10_000, 'binary\n')
-    // Pinned rather than wanted. Nothing recorded what this binary was built
-    // from, so the guard falls back to timestamps and the restored bytes are
-    // invisible: it reports reuse. Issue 48 closes the remaining hole, and when
-    // every binary carries a record this assertion is the one that flips.
+    // Nothing recorded what this binary was built from, so the older mtime is
+    // not evidence that it did not change: a restore rewrites exactly that
+    // clock. The guard used to answer `fresh`/`binary-newer` here, which read a
+    // clock as a match; it now names the missing record instead, and the cost is
+    // one rebuild on a tree that was never recorded.
+    assert.equal(isNativeBinaryStale(binary, native), true)
+    assert.equal(nativeBinaryState(binary, native).reason, 'build-input-unrecorded')
+    // The repair that keeps this a reuse is writing the record, not rebuilding:
+    // once the build says what it linked from, the answer stops depending on a
+    // timestamp.
+    recordNativeBuildInputs(binary, native)
     assert.equal(isNativeBinaryStale(binary, native), false)
+    assert.equal(nativeBinaryState(binary, native).reason, 'build-input-matches')
+  } finally {
+    cleanup()
+  }
+})
+
+test('a restored older mtime over a recorded binary stays stale', () => {
+  const { root, cleanup } = makeTree()
+  try {
+    const native = join(root, 'native')
+    const source = join(native, 'revia-core', 'src', 'lib.rs')
+    const binary = join(native, 'target', 'debug', 'revia')
+    writeFileAt(source, BASE_MTIME_MS, 'fn main() { let a = 66; }\n')
+    writeFileAt(binary, BASE_MTIME_MS + 10_000, 'binary\n')
+    recordNativeBuildInputs(binary, native)
+    // The same restore as the case above, on the tree that did record: the two
+    // shapes cannot answer differently, or a clone reuses a binary the recorded
+    // tree would rebuild.
+    writeFileAt(source, BASE_MTIME_MS, 'fn main() { let a = 65; }\n')
+    assert.equal(isNativeBinaryStale(binary, native), true)
+    assert.equal(nativeBinaryState(binary, native).reason, 'build-input-changed')
   } finally {
     cleanup()
   }

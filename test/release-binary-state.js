@@ -112,6 +112,9 @@ export function releaseBinarySkipReason(result) {
   if (result.state === 'stale' && result.reason === 'build-input-changed') {
     return `${result.binary} was built from different inputs than ${result.newer}, so it answers for source it was not built from`
   }
+  if (result.state === 'stale' && result.reason === 'build-input-unrecorded') {
+    return `${result.binary} carries no record of the inputs it was built from, so it cannot be shown to answer for ${result.newer}; rebuild it to write one`
+  }
   if (result.state === 'stale') {
     return `${result.binary} is older than ${result.newer}, so it answers for source it was not built from`
   }

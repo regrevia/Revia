@@ -10,6 +10,7 @@
     "node": ">=22.16.0"
   },
   "scripts": {
+    "native:record-inputs": "node ./scripts/record-release-build-inputs.js",
     "g6:ollama": "node ./src/toolchain/cold-start-runner.js",
     "re": "node ./src/cli/re.js",
     "source:manifest": "node ./scripts/build-source-import-manifest.js --check",

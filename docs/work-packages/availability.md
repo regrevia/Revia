@@ -4069,11 +4069,14 @@ No finding required a code change; none contradicted the closure claim.
     record is written after a build because that is the only moment a process
     knows what it built from, and the timestamp comparison stays for the trees
     nothing recorded. What this keeps: the two reasons are named, the watched
-    set is one copy, and nine cases in
+    set is one copy, and the cases in
     `test/native-binary-staleness.test.js` pin the relations without spawning
-    `cargo`, including the tree with no record, which still reads as reusable
-    on a restored older mtime — that is issue 48's remaining hole asserted as a
-    behaviour, so closing it flips an assertion rather than adding a case. What
+    `cargo`. Ten of them stand today: the record-less branch used to answer
+    `fresh` from the timestamps alone, so a tree whose sources were restored
+    from an archive read as reusable, and that hole is the one issue 56 closed
+    rather than asserted — a binary with no record is now `stale` with reason
+    `build-input-unrecorded`, and `a restored older mtime over a recorded
+    binary stays stale` is the case that replaced the old flip. What
     it does not claim: every binary carries a record (only a build through the
     guard writes one), or that a fingerprint is immune to a source file
     rewritten with its own bytes restored later.
@@ -4214,3 +4217,52 @@ No finding required a code change; none contradicted the closure claim.
     against the release binary before this entry landed, and the full tracked
     suite passes on the clean tree that carries it -- 1306 cases, 1305 passing,
     1 permanent skip, no rebuild.
+66. Issue 56: an absent build record was answered by a clock. The guard asks
+    two questions — is a digest recorded beside this binary, and does it still
+    match the tree — and with a record present the equalities decide, which is
+    why the release-binary row in entry 63 reads
+    `fresh`/`build-input-matches`. With no record the answer fell through to
+    the timestamps, and the last branch of `binaryBuildState` returned
+    `fresh`/`binary-newer` for a source restored strictly before the binary.
+    That branch read the same clock a restore rewrites as evidence of a match,
+    and the reason it printed named a measurement it had not made: five rows
+    on a temporary tree pin the shape — record and unchanged
+    `fresh`/`build-input-matches`, record and one watched byte changed
+    `stale`/`build-input-changed`, record and a newer mtime
+    `stale`/`build-input-changed`, no record and a source older than the
+    binary `fresh`/`binary-newer`, and the release binary
+    `fresh`/`build-input-matches`. Row four was reachable in ordinary use, not
+    only from a fixture: a fresh clone arrives without `<binary>.build-inputs`
+    because the record is build output, and a binary built by hand carries
+    none either. The branch now returns `stale`/`build-input-unrecorded`, so
+    an absent record is the absence of evidence rather than a fallback to a
+    timestamp, and the two repairs are mutually exclusive and both named —
+    rebuild, or write the record, and the build writes it once. `source-newer`
+    and `source-equal` survive above it because there the clock only ever adds
+    a rebuild it can justify; only the branch that would read the clock as a
+    match is gone. `releaseBinarySkipReason` names the new reason instead of
+    falling through to "is older than". `test/native-binary-staleness.test.js`
+    is ten cases: the assertion that used to pin the reuse on a record-less
+    tree now pins the rebuild, and the case after it pins that recording turns
+    the same tree back into a reuse, so a repair that reverts either direction
+    fails. The cost is paid by making the documented build path write the
+    record: `scripts/record-release-build-inputs.js` is the one place that
+    formats a fingerprint, `npm run native:record-inputs` runs it, and
+    `QUICKSTART.md` and `AGENTS.md` now carry the line between the release
+    build and the tests, because a reader who follows either one ended up with
+    an unrecorded binary and two suites that skip. The step is placed where
+    the record is read rather than everywhere a release binary is built: the
+    Node lane of `validate.yml` records after its build and before the
+    conformance suite, while `linux-native.yml` and `windows-native.yml` build
+    the same binary for the server smoke and the Rust workspace tests, which
+    never open a record — no reader means no step, and the Windows lane has no
+    Node runtime to run one with. What this costs: one rebuild on a tree that
+    was never recorded. What it does not claim: that every binary carries a
+    record, or that a fingerprint is immune to a source file rewritten with
+    its own bytes and a forged record. The new script is a tracked module, so
+    the selection in `scripts/source-import-selection.mjs` names it and the
+    manifest went from 754 files to 755; a tracked script the selection does
+    not name is refused by `test/public-source-transition.test.js`, which is
+    how the first attempt at this step was caught. Measured on this tree after
+    the change: the two guard suites pass 21 cases with no failure, and the
+    tracked suite passes 1308 cases with 0 failures.

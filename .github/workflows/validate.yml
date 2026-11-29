@@ -56,6 +56,14 @@ jobs:
       - name: Build the release binary the documented claims measure
         run: cargo build --workspace --release --offline
         working-directory: native
+      # Issue 56: `cargo` leaves the artifact and nothing beside it, so the
+      # guard could only compare timestamps and answered `fresh` for a binary
+      # whose sources had been restored from an archive. This writes the record
+      # from the bytes the suite is about to measure, which is the only moment
+      # it can be written truthfully.
+      - name: Record the inputs the release binary was built from
+        working-directory: native
+        run: node ../scripts/record-release-build-inputs.js --root ..
       - name: Run Node conformance suite
         shell: bash
         run: |

@@ -176,10 +176,18 @@ that goes straight to `cargo test` stops there with exit `101`.
 ```bash
 cd native
 cargo build --workspace --release --offline
+cd ..
+npm run native:record-inputs
+cd native
 cargo test --workspace --offline
 cargo fmt --all -- --check
 cargo clippy --workspace --offline -- -D warnings
 ```
+
+The `npm run native:record-inputs` line is what tells the staleness guards
+which sources `native/target/release/revia` answers for. Without it the binary
+is not assumed current: it is `stale` with reason `build-input-unrecorded`, and
+the tests that read it skip. Write the record after every release build.
 
 ### The checked project example / 项目示例
 
