@@ -623,17 +623,37 @@ test('the work package ledger numbers its entries without gaps', () => {
 // one of them only shows up when that particular gate is invoked. Only a few
 // scripts are checked at run time (`scripts/validate-public-tree.sh` parses a
 // subset), so the syntax check has to come from the tracked tree itself.
-test('every tracked shell script parses before it ships', () => {
+test('every tracked shell script parses under the interpreter its shebang names', () => {
   const tracked = spawnSync('git', ['ls-files', '*.sh'], { cwd: ROOT, encoding: 'utf8' })
   assert.equal(tracked.status, 0, tracked.stderr)
   const scripts = tracked.stdout.split('\n').filter((path) => path !== '')
   assert.ok(scripts.length >= 12, `expected the tracked scripts, found ${scripts.length}`)
   const failures = []
   for (const script of scripts) {
-    const parsed = spawnSync('sh', ['-n', script], { cwd: ROOT, encoding: 'utf8' })
-    if (parsed.status !== 0) failures.push(`${script}: ${parsed.stderr.trim()}`)
+    const shebang = readFileSync(join(ROOT, script), 'utf8').split('\n', 1)[0]
+    // The shebang decides the parser, because `sh -n` alone was not the check
+    // this guard claimed to be. On macOS `/bin/sh` is bash 3.2 and accepts an
+    // array assignment under either shebang, so the local lane cleared bytes
+    // that dash — `sh` on the Linux runners — refuses at parse time. An `sh`
+    // script is therefore parsed by dash where dash exists, since that is the
+    // parser its shebang names on the platform it ships to, and a script whose
+    // shebang names no interpreter this guard reads is reported rather than
+    // parsed, so a new shebang is a decision rather than a silent skip.
+    const interpreter = /^#!.*\/(?:env\s+)?bash\b/u.test(shebang)
+      ? 'bash'
+      : /^#!\s*\/bin\/sh\b/u.test(shebang)
+        ? spawnSync('dash', ['-c', 'exit 0']).status === 0 ? 'dash' : 'sh'
+        : null
+    if (interpreter === null) {
+      failures.push(`${script}: the shebang names no checked interpreter: ${shebang}`)
+      continue
+    }
+    const parsed = spawnSync(interpreter, ['-n', script], { cwd: ROOT, encoding: 'utf8' })
+    if (parsed.status !== 0) {
+      failures.push(`${script}: ${interpreter} -n: ${parsed.stderr.trim()}`)
+    }
   }
-  assert.deepEqual(failures, [], 'tracked shell scripts parse with sh -n')
+  assert.deepEqual(failures, [], 'tracked shell scripts parse under their own interpreter')
 })
 
 // The shipped records and fixtures are read one by one: a release test parses

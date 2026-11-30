@@ -4217,6 +4217,36 @@ No finding required a code change; none contradicted the closure claim.
     against the release binary before this entry landed, and the full tracked
     suite passes on the clean tree that carries it -- 1306 cases, 1305 passing,
     1 permanent skip, no rebuild.
+67. Issue 59: the shell-syntax guard parsed every tracked script with `sh`,
+    which is the wrong interpreter for a script whose shebang names bash.
+    CI run 46314061826 failed the Node lane with
+    `scripts/doc-claim-probe.sh: 24: Syntax error: "(" unexpected`, and
+    the guard that should have refused it locally could not: on macOS
+    `/bin/sh` is bash 3.2, which accepts `TESTS=()` under either shebang,
+    while the runners' dash refuses the same bytes at parse time. The
+    shebang now decides the parser — `bash -n` for a `#!/usr/bin/env bash`
+    script, `dash -n` (falling back to `sh -n` only where dash is absent)
+    for `#!/bin/sh` — and a shebang naming neither is reported as `the
+    shebang names no checked interpreter` rather than parsed or skipped.
+    Fourteen tracked scripts are covered: thirteen POSIX ones under dash,
+    and `scripts/doc-claim-probe.sh` under bash, where the arrays its own
+    shebang names are legal, so the script itself needed no change. Each
+    failure names the interpreter, so a reader can tell which parser
+    refused. Teeth measured on this tree: appending `ARR=()` to
+    `scripts/test-launchers.sh` fails the guard with `dash -n:
+    scripts/test-launchers.sh: 59: Syntax error: "(" unexpected`, and the
+    same injection under bash exits 0, which is the defect; that file was
+    restored from a copy taken before the probe. A second failure in the
+    same file, `source import inventory is explicit, path-safe, and
+    digest-bound`, was this edit's own drift: the manifest pinned the
+    pre-edit bytes of the test file, and a `--write` after the last
+    comment edit cleared it. What this costs: nothing at run time, because
+    the guard only parses. What it does not claim: that a script runs on
+    every host — dash parsing a POSIX script is a syntax claim, not an
+    execution one, and no host was executed by this case. Measured on this
+    tree after the change: the guard case passes on its own, and the
+    tracked suite passes 1308 cases with no failure beyond the one
+    permanent skip, with the manifest reporting `file_count` 755.
 66. Issue 56: an absent build record was answered by a clock. The guard asks
     two questions — is a digest recorded beside this binary, and does it still
     match the tree — and with a record present the equalities decide, which is
