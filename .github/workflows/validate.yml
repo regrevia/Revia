@@ -136,6 +136,17 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
         working-directory: native
+      # WP283 executes the release executable, not only the debug test binary.
+      # Establish that exact artifact and its input binding before the suite.
+      - name: Bind release inputs before macOS workspace tests
+        run: node ../scripts/record-release-build-inputs.js --root .. --rebuild
+        working-directory: native
+      - name: Build release binary for macOS workspace tests
+        run: cargo build --workspace --release --offline
+        working-directory: native
+      - name: Record macOS build inputs and output bytes
+        run: node ../scripts/record-release-build-inputs.js --root ..
+        working-directory: native
       - name: Run offline workspace tests on macOS arm64
         run: cargo test --workspace --offline
         working-directory: native

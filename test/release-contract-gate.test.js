@@ -77,7 +77,12 @@ test('each native lane establishes a build record before verifying or measuring 
   const check = mac.indexOf('record-release-build-inputs.js --root .. --check');
   assert.ok(packageStep >= 0);
   assert.ok(check > packageStep, 'a clean macOS runner must package/finalize the binary before --check');
-  const node = VALIDATE.slice(VALIDATE.indexOf('  node:'), VALIDATE.indexOf('  native:'));
+  const macBegin = mac.indexOf('record-release-build-inputs.js --root .. --rebuild');
+  const macRelease = mac.indexOf('cargo build --workspace --release');
+  const macFinalized = mac.indexOf('node ../scripts/record-release-build-inputs.js --root ..\n', macRelease);
+  assert.ok(macBegin >= 0 && macBegin < macRelease && macRelease < macFinalized, 'macOS must establish its release output first');
+  assert.ok(macFinalized < mac.indexOf('cargo test --workspace'), 'WP283 needs the release binary before workspace tests');
+  const node= VALIDATE.slice(VALIDATE.indexOf('  node:'), VALIDATE.indexOf('  native:'));
   assert.ok(
     node.indexOf('record-release-build-inputs.js --root .. --rebuild')
       < node.indexOf('cargo build --workspace --release'),
