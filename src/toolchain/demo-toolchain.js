@@ -3,8 +3,15 @@ import { createHash } from 'node:crypto'
 import { demoSchemaDefinitions } from '../host/demo-schema.js'
 import { runProgram } from '../host/demo-runner.js'
 import { SchemaRegistry } from '../host/schema-registry.js'
-import { serializeCanonicalGraph } from './canonical.js'
+import { CANONICAL_GRAPH_SCHEMA_02, serializeCanonicalGraph } from './canonical.js'
 import { checkProgram } from './checker.js'
+import { enrichSourceDiagnostics } from './diagnostic-guidance.js'
+import { collectDiscardedValues } from './discarded-values.js'
+import {
+  FUNCTION_EFFECT_INTERFACE_SCHEMA,
+  checkFunctionEffectCeiling,
+  functionEffectInterfaceDigest,
+} from './function-effect-contract.js'
 import { commit, createGraph } from './creation-transaction.js'
 import {
   evaluateProgram,
@@ -30,7 +37,8 @@ import {
 } from './load-time-authority.js'
 import { decodeUtf8Source } from './source-text.js'
 
-const loadedRegistry = SchemaRegistry.load(demoSchemaDefinitions())
+const schemaDefinitions = demoSchemaDefinitions()
+const loadedRegistry = SchemaRegistry.load(schemaDefinitions)
 if (!loadedRegistry.ok) {
   throw new Error('Built-in Demo schema registry is invalid')
 }
@@ -147,10 +155,83 @@ const PROFILE_WORKLOADS = Object.freeze([
   }),
 ])
 
-export function checkSource(source, { file = '<input>', uidFactory } = {}) {
+export function checkSource(source, {
+  file = '<input>',
+  registry = loadedRegistry.value,
+  uidFactory,
+  diagnosticGuidance,
+  includeDiscardedValues = false,
+} = {}) {
+  const guide = (result) => {
+    if (diagnosticGuidance === undefined) return result
+    const options = diagnosticGuidance === true
+      ? { explain: true, repairs: true }
+      : diagnosticGuidance
+    return {
+      ...result,
+      diagnostics: enrichSourceDiagnostics(source, result.diagnostics ?? [], {
+        ...options,
+        definitions: registry === loadedRegistry.value
+          ? schemaDefinitions
+          : registry.definitions(),
+        registry,
+      }),
+    }
+  }
   const parsed = parseExecutableSource(source, { file })
-  if (!parsed.ok) return parsed
-  return checkParsedGraph(parsed.value, file, { uidFactory })
+  if (!parsed.ok) return guide(parsed)
+  const checked = guide(checkParsedGraph(parsed.value, file, { uidFactory, registry }))
+  return includeDiscardedValues && checked.ok
+    ? { ...checked, discarded_values: collectDiscardedValues(checked.program) }
+    : checked
+}
+
+export function checkSourceWithEffectContracts(source, {
+  contract,
+  file = '<input>',
+  registry,
+} = {}) {
+  const checked = checkSource(source, { file })
+  if (!checked.ok) return checked
+  if (contract === null || typeof contract !== 'object' || Array.isArray(contract)
+    || typeof contract.name !== 'string'
+    || Object.keys(contract).sort().join(',') !== 'name,requires') {
+    return { ok: false, diagnostics: [{ code: 'invalid-function-effect-contract' }] }
+  }
+  const function_ = checked.program.functions.find(({ name }) => name === contract.name)
+  if (function_ === undefined) {
+    return {
+      ok: false,
+      diagnostics: [{ code: 'function-effect-contract-target-not-found', name: contract.name }],
+    }
+  }
+  const checkedCeiling = checkFunctionEffectCeiling(function_, contract.requires, { registry })
+  if (!checkedCeiling.ok) {
+    return {
+      ...checkedCeiling,
+      diagnostics: checkedCeiling.diagnostics.map((diagnostic) => ({
+        export: contract.name,
+        ...diagnostic,
+      })),
+    }
+  }
+  const interface_ = {
+    module: checked.program.unit.startsWith('@')
+      ? checked.program.unit.slice(1)
+      : checked.program.unit,
+    name: function_.name.startsWith('@') ? function_.name.slice(1) : function_.name,
+    requires: checkedCeiling.value,
+    return_type: function_.returnType,
+    schema: FUNCTION_EFFECT_INTERFACE_SCHEMA,
+  }
+  return {
+    ok: true,
+    program: checked.program,
+    interfaces: [{
+      ...interface_,
+      interface_digest: functionEffectInterfaceDigest(interface_),
+    }],
+  }
 }
 
 export function runSource(
@@ -309,12 +390,13 @@ function runSourceInternal(
         runtimeEffectReceipt = observed.runtime_effect_receipt
         return observed.outcome
       }
-      return evaluateProgram(checked.program, {
+      const observed = evaluateProgram(checked.program, {
         argv,
         fileSandboxRoot,
         host,
         stdout,
       })
+      return observed
     },
     readProgramStdout: () => stdout.join(''),
   })
@@ -340,11 +422,11 @@ export function patchSource(source, patch, { file = '<input>' } = {}) {
   })
 }
 
-function checkParsedGraph(graph, file, { uidFactory } = {}) {
+function checkParsedGraph(graph, file, { uidFactory, registry = loadedRegistry.value } = {}) {
   return commit(
     createGraph(graph, {
       check: (candidate) =>
-        checkProgram(candidate, { file, registry: loadedRegistry.value }),
+        checkProgram(candidate, { file, registry }),
       ...(uidFactory === undefined ? {} : { uidFactory }),
     }),
   )
@@ -736,8 +818,12 @@ function buildReleaseLock(
     },
     identity_allocator: COMPACT_IDENTITY_ALLOCATOR,
     language: {
-      canonical_schema: EXECUTABLE_GRAMMAR_PROFILE.canonical_schema,
-      grammar: EXECUTABLE_GRAMMAR_PROFILE.descriptor,
+      canonical_schema: program.version === '0.2'
+        ? CANONICAL_GRAPH_SCHEMA_02
+        : EXECUTABLE_GRAMMAR_PROFILE.canonical_schema,
+      grammar: program.version === '0.2'
+        ? 're 0.2 compact|canonical'
+        : EXECUTABLE_GRAMMAR_PROFILE.descriptor,
       grammar_profile: EXECUTABLE_GRAMMAR_PROFILE.schema,
       name: 'RE',
     },
@@ -970,12 +1056,13 @@ function evaluate(program) {
   const literals = new Map((main.literals ?? []).map((literal) => [literal.uid, literal]))
   const returned = main.statements.find((statement) => statement.kind === 'return')
   const values = new Map()
+  const resultBindings = new Map()
 
   const evaluateStatement = (statement) => {
     if (values.has(statement.uid)) return values.get(statement.uid)
     const value = statement.kind === 'let'
       ? evaluateCall(statement.value, literals)
-      : evaluateMatch(statement.value, statements, literals, evaluateStatement)
+      : evaluateMatch(statement.value, statements, literals, evaluateStatement, resultBindings)
     values.set(statement.uid, value)
     return value
   }
@@ -987,29 +1074,42 @@ function evaluate(program) {
   return status
 }
 
-function evaluateMatch(match, statements, literals, evaluateStatement) {
+function evaluateMatch(match, statements, literals, evaluateStatement, resultBindings) {
   const producer = statements.get(match.input.producer)
   const outcome = evaluateStatement(producer)
   const branch = match.branches.find((candidate) => candidate.variant === outcome.value.kind)
   if (branch === undefined) {
     throw new Error(\`missing result branch: \${outcome.value.kind}\`)
   }
-  return evaluateCall(branch.value, literals)
+  if (branch.binding !== undefined) resultBindings.set(branch.uid, outcome.value.value)
+  const result = evaluateCall(branch.value, literals, resultBindings)
+  if (program.version === '0.2'
+    && branch.value.target.schemaReference === 'process.stdout@0.1.0'
+    && branch.value.target.member === 'write'
+    && result.kind === 'value'
+    && ['ok', 'err'].includes(result.value?.kind)) {
+    return processExit(result.value.kind === 'ok' ? 0 : 1)
+  }
+  return result
 }
 
-function evaluateCall(call, literals) {
-  const args = argumentValues(call, literals)
+function evaluateCall(call, literals, resultBindings = new Map()) {
+  const args = argumentValues(call, literals, resultBindings)
   if (call.target.kind !== 'capability-member') {
     return processExit(args.code)
   }
   return invoke(call.target, args)
 }
 
-function argumentValues(call, literals) {
+function argumentValues(call, literals, resultBindings) {
   const resolved = {}
   for (const [name, binding] of Object.entries(call.typedArguments ?? {})) {
     const literal = literals.get(binding.endpoint)
-    resolved[name] = literal?.type === 'bytes' ? hexToBytes(literal.value) : literal?.value
+    if (literal === undefined && resultBindings.has(binding.endpoint)) {
+      resolved[name] = resultBindings.get(binding.endpoint)
+    } else {
+      resolved[name] = literal?.type === 'bytes' ? hexToBytes(literal.value) : literal?.value
+    }
   }
   return resolved
 }

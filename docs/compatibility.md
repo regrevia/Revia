@@ -19,6 +19,12 @@ complete language-output byte determinism.
 当前候选为 `v1.0.0-rc.2.2.1`，Linux x64 与 Windows x64 各自有独立原生证据。
 `measured-native` 仅适用于所列目标与记录中的候选，不证明 Stable V1.0 或所有语言产物均逐字节确定。
 
+The `macos-native` validation job and `scripts/package-native-release.sh`
+provide a local/CI `darwin-arm64` candidate and smoke receipt. They do not
+change the RC2.2.1 publication facts above: a CI candidate is not a versioned
+release asset, and this table remains `pending` for macOS until a release and
+its immutable evidence are published. See [local native candidate packaging](local-native-candidate.md).
+
 Both evidence records are outcome records: `source_commit`,
 `source_inventory_digest`, `binary_sha256` and `archive_sha256` say which bytes
 a commit produced and which workflow run produced them. Neither carries a

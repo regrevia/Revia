@@ -1,0 +1,14 @@
+{
+  "schema": "revia.language-edition-fixture@0.1.0",
+  "source": "examples/hello.re",
+  "source_sha256": "sha256:78bc76172bcea28ebbe8568e21ef3f5fb92c687fc62588c4aeb4b92f4d24b61b",
+  "parse_sha256": "sha256:83570a667f85378ad1a67c1c0333781e39b33da2b933b74091dd690431075921",
+  "expected_stdout": "Hello, World!\n",
+  "expected_exit_code": 0,
+  "edition": "0.1",
+  "grammar": "compact-result-wildcard@0.1",
+  "module_surface": {
+    "header": "re 1.0 compact",
+    "relationship": "separate-surface-not-a-language-edition"
+  }
+}

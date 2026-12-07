@@ -337,6 +337,7 @@ fn execute_verified(
         return Err(GraphError::new("native-vm-step-limit-invalid"));
     }
     let mut registers = BTreeMap::<u16, CapabilityResponse>::new();
+    let mut result_bindings = BTreeMap::<String, VmValue>::new();
     let mut invocations = Vec::new();
     let mut trace = Vec::new();
     let mut pc = 0usize;
@@ -372,11 +373,18 @@ fn execute_verified(
             } => {
                 let mut values = BTreeMap::new();
                 for argument in arguments {
-                    let literal = artifact
-                        .literals
-                        .get(argument.literal)
-                        .ok_or_else(|| GraphError::new("native-vm-literal-missing"))?;
-                    let value = literal_value(literal)?;
+                    let value = if let Some(binding) = &argument.result {
+                        result_bindings
+                            .get(&format!("{}:{}", binding.variant, binding.alias))
+                            .cloned()
+                            .ok_or_else(|| GraphError::new("native-vm-result-binding-missing"))?
+                    } else {
+                        let literal = artifact
+                            .literals
+                            .get(argument.literal)
+                            .ok_or_else(|| GraphError::new("native-vm-literal-missing"))?;
+                        literal_value(literal)?
+                    };
                     allocations = allocations.saturating_add(value_allocations(&value));
                     if allocations > limits.max_allocations {
                         return Err(GraphError::new("native-vm-allocation-limit-exceeded"));
@@ -408,28 +416,84 @@ fn execute_verified(
                     .checked_add(1)
                     .ok_or_else(|| GraphError::new("native-vm-program-counter-overflow"))?;
             }
-            BytecodeInstruction::BranchResult { source, ok, err } => {
+            BytecodeInstruction::BranchResult {
+                source,
+                ok,
+                err,
+                ok_binding,
+                err_binding,
+            } => {
                 let response = registers
                     .get(source)
                     .ok_or_else(|| GraphError::new("native-vm-register-missing"))?;
                 match response {
-                    CapabilityResponse::Value { variant, .. } if variant == "ok" => {
+                    CapabilityResponse::Value { variant, payload } if variant == "ok" => {
+                        if let Some(alias) = ok_binding {
+                            result_bindings.insert(format!("ok:{alias}"), payload.clone());
+                        }
                         pc = *ok;
                     }
-                    CapabilityResponse::Value { variant, .. } if variant == "err" => {
+                    CapabilityResponse::Value { variant, payload } if variant == "err" => {
+                        if let Some(alias) = err_binding {
+                            result_bindings.insert(format!("err:{alias}"), payload.clone());
+                        }
                         pc = *err;
                     }
                     CapabilityResponse::Value { .. } => {
                         return Err(GraphError::new("native-vm-result-invalid"));
                     }
-                    CapabilityResponse::CheckFailure { .. }
-                    | CapabilityResponse::HostFault { .. } => {
-                        return Err(GraphError::new("native-vm-capability-failed"));
+                    CapabilityResponse::CheckFailure { code }
+                    | CapabilityResponse::HostFault { code } => {
+                        return Err(GraphError::new("native-vm-capability-failed")
+                            .with_capability_failure(response_outcome(response), code));
                     }
                 }
                 if pc >= artifact.instructions.len() {
                     return Err(GraphError::new("native-vm-jump-invalid"));
                 }
+            }
+            BytecodeInstruction::ReturnCapabilityStatus {
+                source,
+                ok_code,
+                err_code,
+            } => {
+                let response = registers
+                    .get(source)
+                    .ok_or_else(|| GraphError::new("native-vm-register-missing"))?;
+                let code = match response {
+                    CapabilityResponse::Value { variant, .. } if variant == "ok" => *ok_code,
+                    CapabilityResponse::Value { variant, .. } if variant == "err" => *err_code,
+                    CapabilityResponse::Value { .. } => {
+                        return Err(GraphError::new("native-vm-result-invalid"));
+                    }
+                    CapabilityResponse::CheckFailure { code }
+                    | CapabilityResponse::HostFault { code } => {
+                        return Err(GraphError::new("native-vm-capability-failed")
+                            .with_capability_failure(response_outcome(response), code));
+                    }
+                };
+                let outcome = VmOutcome {
+                    code,
+                    type_name: "process.status".to_owned(),
+                };
+                let receipt = build_receipt(artifact, request, &invocations, &outcome, &trace);
+                return Ok(VmExecution {
+                    result: VmResult {
+                        schema: NATIVE_VM_RESULT_SCHEMA.to_owned(),
+                        executor: NATIVE_VM_EXECUTOR.to_owned(),
+                        profile: NATIVE_VM_PROFILE.to_owned(),
+                        graph_revision: artifact.graph_revision.clone(),
+                        artifact_digest: artifact.artifact_digest.clone(),
+                        input_digest: request.input_digest.clone(),
+                        invocations,
+                        outcome,
+                        trace,
+                        receipt,
+                    },
+                    returned_value: returned_value
+                        .ok_or_else(|| GraphError::new("native-vm-return-value-missing"))?,
+                    invocation_values,
+                });
             }
             BytecodeInstruction::ReturnStatus { code_literal } => {
                 let literal = artifact
@@ -720,6 +784,7 @@ fn instruction_name(instruction: &BytecodeInstruction) -> &'static str {
     match instruction {
         BytecodeInstruction::InvokeCapability { .. } => "invoke-capability",
         BytecodeInstruction::BranchResult { .. } => "branch-result",
+        BytecodeInstruction::ReturnCapabilityStatus { .. } => "return-capability-status",
         BytecodeInstruction::ReturnStatus { .. } => "return-status",
     }
 }

@@ -66,6 +66,11 @@ function resolveLiteralEndpoints(graph, diagnostics) {
     const literalUids = new Set(
       (function_.literals ?? []).map((literal) => literal.uid),
     )
+    const resultBindings = function_.statements.flatMap(
+      (statement) => statement.value?.branches ?? [],
+    ).filter((branch) => branch.binding !== undefined)
+    const resultBindingUids = new Set(resultBindings.map((branch) => branch.uid))
+    const resultBindingAliases = new Set(resultBindings.map((branch) => branch.binding))
     for (const call of callsOf(function_)) {
       for (const argument of call.arguments ?? []) {
         const reference = argument.sourceRef
@@ -81,6 +86,8 @@ function resolveLiteralEndpoints(graph, diagnostics) {
           argument.source?.kind === 'value-edge' &&
           endpoint !== undefined &&
           !literalUids.has(endpoint)
+          && !resultBindingUids.has(endpoint)
+          && !resultBindingAliases.has(endpoint)
         ) {
           diagnostics.push({
             ...argument.location,

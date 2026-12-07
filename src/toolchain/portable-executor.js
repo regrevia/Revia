@@ -48,6 +48,7 @@ export function executePortableProgram(program, { invokeCapability, invokePureOp
       return failure('portable-executor-return-missing')
     }
     const values = new Map()
+    const resultBindings = new Map()
     return evaluateStatement(
       returned,
       statements,
@@ -55,6 +56,8 @@ export function executePortableProgram(program, { invokeCapability, invokePureOp
       values,
       invokeCapability,
       invokePureOperation,
+      resultBindings,
+      program.version,
     )
   } catch {
     return failure('portable-executor-failure')
@@ -250,6 +253,8 @@ function evaluateStatement(
   values,
   invokeCapability,
   invokePureOperation,
+  resultBindings,
+  version,
 ) {
   if (values.has(statement.uid)) return values.get(statement.uid)
   let value
@@ -260,6 +265,8 @@ function evaluateStatement(
       invokeCapability,
       invokePureOperation,
       statement.uid,
+      resultBindings,
+      version,
     )
   } else if (statement.kind === 'return') {
     value = evaluateMatch(
@@ -270,6 +277,8 @@ function evaluateStatement(
       invokeCapability,
       invokePureOperation,
       statement.uid,
+      resultBindings,
+      version,
     )
   } else {
     return failure('portable-executor-unsupported-statement')
@@ -286,6 +295,8 @@ function evaluateMatch(
   invokeCapability,
   invokePureOperation,
   invocationId,
+  resultBindings,
+  version,
 ) {
   if (!plainObject(match) || !plainObject(match.input)) {
     return failure('portable-executor-match-invalid')
@@ -301,6 +312,7 @@ function evaluateMatch(
     values,
     invokeCapability,
     invokePureOperation,
+    resultBindings,
   )
   if (outcome.kind === 'host-fault' || outcome.kind === 'check-failure') {
     return outcome
@@ -315,13 +327,28 @@ function evaluateMatch(
   if (branch === undefined) {
     return failure('portable-executor-missing-match-branch', { variant })
   }
-  return evaluateCall(
+  if (branch.binding !== undefined) {
+    resultBindings.set(branch.uid, outcome.value.value)
+  }
+  const branchOutcome = evaluateCall(
     branch.value,
     literals,
     invokeCapability,
     invokePureOperation,
     `${invocationId}:${branch.variant}`,
+    resultBindings,
   )
+  if (version === '0.2'
+    && branch.value.target.schemaReference === 'process.stdout@0.1.0'
+    && branch.value.target.member === 'write'
+    && branchOutcome.kind === 'value'
+    && ['ok', 'err'].includes(branchOutcome.value?.kind)) {
+    return {
+      code: branchOutcome.value.kind === 'ok' ? 0 : 1,
+      type: 'process.status',
+    }
+  }
+  return branchOutcome
 }
 
 function evaluateCall(
@@ -330,11 +357,12 @@ function evaluateCall(
   invokeCapability,
   invokePureOperation,
   invocationId = call?.uid,
+  resultBindings = new Map(),
 ) {
   if (!plainObject(call) || !plainObject(call.target)) {
     return failure('portable-executor-call-invalid')
   }
-  const args = argumentValues(call, literals)
+  const args = argumentValues(call, literals, resultBindings)
   if (!args.ok) return args
   if (call.target.kind === 'capability-member') {
     let outcome
@@ -382,16 +410,20 @@ function evaluateCall(
   }
 }
 
-function argumentValues(call, literals) {
+function argumentValues(call, literals, resultBindings) {
   const resolved = {}
   for (const [name, binding] of Object.entries(call.typedArguments ?? {})) {
     const literal = literals.get(binding.endpoint)
-    if (!plainObject(literal)) {
+    if (literal === undefined && !resultBindings.has(binding.endpoint)) {
       return failure('portable-executor-literal-missing')
     }
-    const value = literal.type === 'bytes'
-      ? decodeBytes(literal.value)
-      : literal.value
+    const value = literal === undefined && resultBindings.has(binding.endpoint)
+      ? resultBindings.get(binding.endpoint)
+      : literal === undefined
+        ? undefined
+        : literal.type === 'bytes'
+          ? decodeBytes(literal.value)
+          : literal.value
     if (value === INVALID) {
       return failure('portable-executor-literal-invalid')
     }

@@ -8,6 +8,7 @@ use std::{
 use crate::{
     canonical_json::{JsonValue, canonicalize},
     digest::sha256_hex,
+    function_effect::{DeclaredEffectRegistry, FunctionEffectInterface},
 };
 
 pub const PROJECT_MANIFEST_SCHEMA: &str = "re.project-manifest@0.1.0";
@@ -23,13 +24,20 @@ const MAX_JSON_DEPTH: usize = 128;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProjectError {
     pub code: String,
+    pub details: BTreeMap<String, String>,
 }
 
 impl ProjectError {
-    fn new(code: &str) -> Self {
+    pub(crate) fn new(code: &str) -> Self {
         Self {
             code: code.to_owned(),
+            details: BTreeMap::new(),
         }
+    }
+
+    pub(crate) fn with_detail(mut self, key: &str, value: impl Into<String>) -> Self {
+        self.details.insert(key.to_owned(), value.into());
+        self
     }
 }
 
@@ -104,6 +112,7 @@ impl NativeDependency {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NativeExport {
     pub contract_digest: String,
+    pub effect_contract: Option<FunctionEffectInterface>,
     pub kind: String,
     pub name: String,
 }
@@ -112,6 +121,7 @@ impl NativeExport {
     pub fn function(name: impl Into<String>, contract_digest: impl Into<String>) -> Self {
         Self {
             contract_digest: contract_digest.into(),
+            effect_contract: None,
             kind: "function".to_owned(),
             name: name.into(),
         }
@@ -516,9 +526,38 @@ pub fn load_project_directory(
         .map_err(|error| ProjectError::new(&error.code))
 }
 
+pub struct ProjectReseal {
+    pub manifest: String,
+    pub project: NativeProject,
+}
+
 pub fn load_project_directory_with_diagnostics(
     root_directory: impl AsRef<Path>,
 ) -> Result<NativeProject, ProjectLoadError> {
+    load_project_directory_with_diagnostics_and_registry(root_directory, None)
+}
+
+pub fn load_project_directory_with_diagnostics_and_registry(
+    root_directory: impl AsRef<Path>,
+    registry: Option<&DeclaredEffectRegistry>,
+) -> Result<NativeProject, ProjectLoadError> {
+    load_project_directory_document(root_directory, false, registry).map(|result| result.project)
+}
+
+/// Rebind both source-owned pins to the current module bytes. Interface and
+/// dependency declarations stay unchanged and the complete candidate is
+/// checked by the same loader before a caller is allowed to write it.
+pub fn reseal_project_directory(
+    root_directory: impl AsRef<Path>,
+) -> Result<ProjectReseal, ProjectLoadError> {
+    load_project_directory_document(root_directory, true, None)
+}
+
+fn load_project_directory_document(
+    root_directory: impl AsRef<Path>,
+    reseal: bool,
+    registry: Option<&DeclaredEffectRegistry>,
+) -> Result<ProjectReseal, ProjectLoadError> {
     let root = fs::canonicalize(root_directory.as_ref())
         .map_err(|_| ProjectLoadError::new("project-root-unreadable"))?;
     if !root.is_dir() {
@@ -540,8 +579,14 @@ pub fn load_project_directory_with_diagnostics(
         return Err(ProjectLoadError::new("byte-order-mark-not-allowed"));
     }
     let document = parse_json(manifest_source)?;
+    let (project_modules, _, _, _, _) = parse_project_manifest(&document, registry)?;
+    let document = if reseal {
+        reseal_manifest_document(&root, &document, &project_modules)?
+    } else {
+        document
+    };
     let (project_modules, package, agents, allowed_capabilities, resources) =
-        parse_project_manifest(&document)?;
+        parse_project_manifest(&document, registry)?;
     validate_package(&package)?;
     validate_project_package_alignment(&project_modules, &package)?;
     let module_names = project_modules
@@ -559,33 +604,13 @@ pub fn load_project_directory_with_diagnostics(
     let mut loaded = Vec::with_capacity(project_modules.len());
     let mut source_agents = BTreeMap::new();
     for module in &project_modules {
-        validate_relative_path(&module.path)?;
-        let source_path = root.join(&module.path);
-        let metadata = fs::symlink_metadata(&source_path)
-            .map_err(|_| ProjectError::new("project-module-source-missing"))?;
-        if metadata.file_type().is_symlink() {
-            return Err(ProjectLoadError::new("project-module-symlink-not-allowed"));
-        }
-        let real_source = fs::canonicalize(&source_path)
-            .map_err(|_| ProjectError::new("project-module-source-missing"))?;
-        if !real_source.starts_with(&root) {
-            return Err(ProjectLoadError::new("project-module-path-escapes-root"));
-        }
-        let bytes = fs::read(&real_source)
-            .map_err(|_| ProjectError::new("project-module-source-unreadable"))?;
-        let source = match std::str::from_utf8(&bytes) {
-            Ok(source) => source,
-            Err(_) => return Err(ProjectLoadError::new("project-module-source-invalid-utf8")),
-        };
-        if source.starts_with('\u{feff}') {
-            return Err(ProjectLoadError::new("byte-order-mark-not-allowed"));
-        }
-        for (agent, authority) in module_agent_identities(source, &module.name)? {
+        let source = read_project_module_source(&root, module)?;
+        for (agent, authority) in module_agent_identities(&source, &module.name)? {
             if source_agents.insert(agent, authority).is_some() {
                 return Err(ProjectLoadError::new("duplicate-project-agent"));
             }
         }
-        let actual = sha256_digest(&bytes);
+        let actual = sha256_digest(source.as_bytes());
         if actual != module.source_sha256 {
             return Err(ProjectLoadError::new(
                 "project-module-source-digest-mismatch",
@@ -661,7 +686,7 @@ pub fn load_project_directory_with_diagnostics(
         &allowed_capabilities,
         &resources,
     ));
-    Ok(NativeProject {
+    let project = NativeProject {
         agents,
         allowed_capabilities,
         graph_revision,
@@ -671,12 +696,117 @@ pub fn load_project_directory_with_diagnostics(
         package_manifest: package,
         project_digest,
         resources,
+    };
+    Ok(ProjectReseal {
+        manifest: format!("{}\n", canonicalize(&document)),
+        project,
     })
+}
+
+fn read_project_module_source(
+    root: &Path,
+    module: &NativeProjectModule,
+) -> Result<String, ProjectLoadError> {
+    validate_relative_path(&module.path)?;
+    let path = root.join(&module.path);
+    let metadata = fs::symlink_metadata(&path)
+        .map_err(|_| ProjectError::new("project-module-source-missing"))?;
+    if metadata.file_type().is_symlink() {
+        return Err(ProjectLoadError::new("project-module-symlink-not-allowed"));
+    }
+    let real_source =
+        fs::canonicalize(&path).map_err(|_| ProjectError::new("project-module-source-missing"))?;
+    if !real_source.starts_with(root) {
+        return Err(ProjectLoadError::new("project-module-path-escapes-root"));
+    }
+    let bytes = fs::read(&real_source)
+        .map_err(|_| ProjectError::new("project-module-source-unreadable"))?;
+    let source = std::str::from_utf8(&bytes)
+        .map_err(|_| ProjectLoadError::new("project-module-source-invalid-utf8"))?;
+    if source.starts_with('\u{feff}') {
+        return Err(ProjectLoadError::new("byte-order-mark-not-allowed"));
+    }
+    Ok(source.to_owned())
+}
+
+fn reseal_manifest_document(
+    root: &Path,
+    document: &JsonValue,
+    modules: &[NativeProjectModule],
+) -> Result<JsonValue, ProjectLoadError> {
+    let mut digests = BTreeMap::new();
+    for module in modules {
+        let source = read_project_module_source(root, module)?;
+        digests.insert(module.name.clone(), sha256_digest(source.as_bytes()));
+    }
+    let mut candidate = document.clone();
+    let JsonValue::Object(entries) = &mut candidate else {
+        return Err(ProjectLoadError::new("project-manifest-invalid"));
+    };
+    for (name, value) in entries {
+        match name.as_str() {
+            "modules" => reseal_module_array(value, "source_sha256", &digests)?,
+            "package_manifest" => {
+                let JsonValue::Object(package) = value else {
+                    return Err(ProjectLoadError::new("project-manifest-invalid"));
+                };
+                let modules = package
+                    .iter_mut()
+                    .find(|(name, _)| name == "modules")
+                    .map(|(_, value)| value)
+                    .ok_or_else(|| ProjectLoadError::new("project-manifest-invalid"))?;
+                reseal_module_array(modules, "implementation_digest", &digests)?;
+            }
+            _ => {}
+        }
+    }
+    Ok(candidate)
+}
+
+fn reseal_module_array(
+    value: &mut JsonValue,
+    digest_field: &str,
+    digests: &BTreeMap<String, String>,
+) -> Result<(), ProjectLoadError> {
+    let JsonValue::Array(modules) = value else {
+        return Err(ProjectLoadError::new("project-manifest-invalid"));
+    };
+    for module in modules {
+        let JsonValue::Object(fields) = module else {
+            return Err(ProjectLoadError::new("project-manifest-invalid"));
+        };
+        let name = fields
+            .iter()
+            .find(|(name, _)| name == "name")
+            .and_then(|(_, value)| match value {
+                JsonValue::String(name) => Some(name.as_str()),
+                _ => None,
+            })
+            .ok_or_else(|| ProjectLoadError::new("project-manifest-invalid"))?;
+        let digest = digests
+            .get(name)
+            .ok_or_else(|| ProjectLoadError::new("project-manifest-invalid"))?;
+        let field = fields
+            .iter_mut()
+            .find(|(name, _)| name == digest_field)
+            .map(|(_, value)| value)
+            .ok_or_else(|| ProjectLoadError::new("project-manifest-invalid"))?;
+        *field = JsonValue::String(digest.clone());
+    }
+    Ok(())
 }
 
 pub fn validate_project_module_surfaces(
     root_directory: impl AsRef<Path>,
     project: &NativeProject,
+) -> Result<(), ProjectError> {
+    validate_project_module_surfaces_with_registry(root_directory, project, None)
+}
+
+pub fn validate_project_module_surfaces_with_registry(
+    root_directory: impl AsRef<Path>,
+    project: &NativeProject,
+    registry: Option<&DeclaredEffectRegistry>,
 ) -> Result<(), ProjectError> {
     let sources = project
         .modules
@@ -703,6 +833,36 @@ pub fn validate_project_module_surfaces(
     } else {
         &project.agents
     };
+    let mut function_effects = BTreeMap::new();
+    for package_module in &project.package_manifest.modules {
+        for export in &package_module.interface.exports {
+            if let Some(contract) = &export.effect_contract {
+                require_project_capabilities(
+                    contract,
+                    &project.allowed_capabilities,
+                    &format!("{}.{}", package_module.name, export.name),
+                )?;
+                function_effects.insert(
+                    format!("\0{}\0{}", package_module.name, export.name),
+                    contract.clone(),
+                );
+            }
+        }
+    }
+    for external in &project.package_manifest.external_interfaces {
+        for export in &external.interface.exports {
+            if let Some(contract) = &export.effect_contract {
+                function_effects.insert(
+                    format!(
+                        "{}\0{}\0{}",
+                        external.package_digest, external.module, export.name
+                    ),
+                    contract.clone(),
+                );
+            }
+        }
+    }
+    let mut function_calls = Vec::new();
     for (module, source) in sources {
         validate_module_surface(
             &source,
@@ -711,11 +871,37 @@ pub fn validate_project_module_surfaces(
             agents,
             &project.allowed_capabilities,
             &project.resources,
+            registry,
+            &mut function_effects,
+            &mut function_calls,
         )?;
+    }
+    validate_function_call_closures(
+        &function_effects,
+        &function_calls,
+        &project.package_manifest,
+    )?;
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn require_project_capabilities(
+    contract: &FunctionEffectInterface,
+    allowed: &BTreeSet<String>,
+    owner: &str,
+) -> Result<(), ProjectError> {
+    for capability in &contract.requires.capabilities {
+        if !allowed.contains(&capability.reference) {
+            return Err(ProjectError::new("function-capability-not-project-allowed")
+                .with_detail("export", owner)
+                .with_detail("member", &capability.member)
+                .with_detail("reference", &capability.reference));
+        }
     }
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn validate_module_surface(
     source: &str,
     module: &NativeProjectModuleLoaded,
@@ -723,6 +909,9 @@ fn validate_module_surface(
     agents: &BTreeMap<String, (String, String)>,
     allowed_capabilities: &BTreeSet<String>,
     resources: &[NativeResource],
+    registry: Option<&DeclaredEffectRegistry>,
+    function_effects: &mut BTreeMap<String, FunctionEffectInterface>,
+    function_calls: &mut Vec<(String, String)>,
 ) -> Result<(), ProjectError> {
     let lines = source.lines().collect::<Vec<_>>();
     let mut lines_iter = lines.iter().copied();
@@ -744,11 +933,12 @@ fn validate_module_surface(
                 && valid_capability_reference(fields[2])
                 && valid_module_uid(fields[4])
             {
-                Some((
-                    fields[4].to_owned(),
-                    fields[1].to_owned(),
-                    fields[2].to_owned(),
-                ))
+                Some(crate::function_effect::ReviewCapability {
+                    instance: fields[0].to_owned(),
+                    member: fields[1].to_owned(),
+                    reference: fields[2].to_owned(),
+                    uid: fields[4].to_owned(),
+                })
             } else {
                 None
             }
@@ -783,6 +973,49 @@ fn validate_module_surface(
             ));
         }
         if let Some(rest) = line.strip_prefix("import ") {
+            if let Some(external) = rest.strip_prefix("external ") {
+                let (dependency, remainder) = external.split_once(" from ").ok_or_else(|| {
+                    ProjectError::new("native-project-module-surface-import-invalid")
+                })?;
+                let (package_digest, binding) = remainder.rsplit_once(" as ").ok_or_else(|| {
+                    ProjectError::new("native-project-module-surface-import-invalid")
+                })?;
+                let (dependency_module, digest) = dependency.split_once('@').ok_or_else(|| {
+                    ProjectError::new("native-project-module-surface-import-invalid")
+                })?;
+                if !valid_name(dependency_module)
+                    || !valid_binding(binding)
+                    || !valid_digest(digest)
+                    || !valid_digest(package_digest)
+                {
+                    return Err(ProjectError::new(
+                        "native-project-module-surface-import-invalid",
+                    ));
+                }
+                let expected = package_module
+                    .interface
+                    .dependencies
+                    .iter()
+                    .find(|candidate| candidate.binding == binding)
+                    .ok_or_else(|| {
+                        ProjectError::new("native-project-module-surface-import-unlisted")
+                    })?;
+                if expected.scope != "external"
+                    || expected.module != dependency_module
+                    || expected.interface_digest != digest
+                    || expected.package_digest.as_deref() != Some(package_digest)
+                {
+                    return Err(ProjectError::new(
+                        "native-project-module-surface-import-pin-mismatch",
+                    ));
+                }
+                if !imports.insert(binding.to_owned()) {
+                    return Err(ProjectError::new(
+                        "native-project-module-surface-import-duplicate",
+                    ));
+                }
+                continue;
+            }
             let (dependency, binding) = rest
                 .rsplit_once(" as ")
                 .ok_or_else(|| ProjectError::new("native-project-module-surface-import-invalid"))?;
@@ -802,7 +1035,10 @@ fn validate_module_surface(
                 .ok_or_else(|| {
                     ProjectError::new("native-project-module-surface-import-unlisted")
                 })?;
-            if expected.module != dependency_module || expected.interface_digest != digest {
+            if expected.scope != "package"
+                || expected.module != dependency_module
+                || expected.interface_digest != digest
+            {
                 return Err(ProjectError::new(
                     "native-project-module-surface-import-pin-mismatch",
                 ));
@@ -843,8 +1079,12 @@ fn validate_module_surface(
             agents,
             allowed_capabilities,
             resources,
+            registry,
             &declared_capabilities,
             &mut review_uids,
+            &package_module.interface.exports,
+            function_effects,
+            function_calls,
         )?;
     }
     if !saw_module {
@@ -1156,14 +1396,19 @@ fn validate_task_contract_identity(value: &JsonValue, module: &str) -> Result<()
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn validate_module_surface_declaration(
     line: &str,
     module: &str,
     agents: &BTreeMap<String, (String, String)>,
     allowed_capabilities: &BTreeSet<String>,
     resources: &[NativeResource],
-    declared_capabilities: &BTreeSet<(String, String, String)>,
+    registry: Option<&DeclaredEffectRegistry>,
+    declared_capabilities: &BTreeSet<crate::function_effect::ReviewCapability>,
     review_uids: &mut BTreeSet<String>,
+    exports: &[NativeExport],
+    function_effects: &mut BTreeMap<String, FunctionEffectInterface>,
+    function_calls: &mut Vec<(String, String)>,
 ) -> Result<(), ProjectError> {
     if let Some(rest) = line.strip_prefix("capability ") {
         let fields = rest.split_whitespace().collect::<Vec<_>>();
@@ -1311,14 +1556,24 @@ fn validate_module_surface_declaration(
                     ));
                 }
             } else if prefix == "function-declaration " {
-                validate_function_capability_calls(
+                let effect_declaration = validate_function_capability_calls(
                     &value,
                     module,
                     name,
                     allowed_capabilities,
                     resources,
+                    registry,
                     declared_capabilities,
+                    exports,
                 )?;
+                if let Some((interface, calls)) = effect_declaration {
+                    if function_calls.iter().any(|(caller, _)| caller == name) {
+                        return Err(ProjectError::new("function-declaration-duplicate"));
+                    }
+                    function_effects.insert(format!("\0{}", name), interface);
+                    function_calls
+                        .extend(calls.into_iter().map(|callee| (name.to_owned(), callee)));
+                }
             }
             let has_module_owner = matches!(
                 &value,
@@ -1347,7 +1602,7 @@ fn validate_adapter_authority(
     agents: &BTreeMap<String, (String, String)>,
     allowed_capabilities: &BTreeSet<String>,
     resources: &[NativeResource],
-    declared_capabilities: &BTreeSet<(String, String, String)>,
+    declared_capabilities: &BTreeSet<crate::function_effect::ReviewCapability>,
 ) -> Result<(), ProjectError> {
     let fields = exact_object(
         value,
@@ -1432,28 +1687,60 @@ fn validate_adapter_authority(
         allowed_capabilities,
         resources,
         declared_capabilities,
+        true,
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn validate_function_capability_calls(
     value: &JsonValue,
     module: &str,
     declaration_name: &str,
     allowed_capabilities: &BTreeSet<String>,
     resources: &[NativeResource],
-    declared_capabilities: &BTreeSet<(String, String, String)>,
-) -> Result<(), ProjectError> {
+    registry: Option<&DeclaredEffectRegistry>,
+    declared_capabilities: &BTreeSet<crate::function_effect::ReviewCapability>,
+    exports: &[NativeExport],
+) -> Result<Option<(FunctionEffectInterface, Vec<String>)>, ProjectError> {
+    let effect_contract = matches!(value, JsonValue::Object(fields)
+        if fields.iter().any(|(key, value)|
+            key == "schema" && value == &JsonValue::String("re.function-declaration@0.2.0".to_owned())
+        )
+    );
+    if !effect_contract
+        && exports.iter().any(|export| {
+            declaration_name == format!("{}.{}", module, export.name)
+                && export.effect_contract.is_some()
+        })
+    {
+        return Err(ProjectError::new(
+            "function-export-effect-contract-mismatch",
+        ));
+    }
     let fields = exact_object(
         value,
-        &[
-            "body",
-            "error_type",
-            "input_type",
-            "module",
-            "name",
-            "output_type",
-            "schema",
-        ],
+        if effect_contract {
+            &[
+                "body",
+                "error_type",
+                "input_type",
+                "module",
+                "name",
+                "output_type",
+                "requires",
+                "schema",
+            ][..]
+        } else {
+            &[
+                "body",
+                "error_type",
+                "input_type",
+                "module",
+                "name",
+                "output_type",
+                "schema",
+            ][..]
+        },
     )?;
     require_object_fields(
         &fields,
@@ -1468,7 +1755,18 @@ fn validate_function_capability_calls(
         ],
         "native-project-module-surface-function-invalid",
     )?;
-    if string(&fields, "schema")? != "re.function-declaration@0.1.0" {
+    if effect_contract && !fields.contains_key("requires") {
+        return Err(ProjectError::new(
+            "native-project-module-surface-function-invalid",
+        ));
+    }
+    if string(&fields, "schema")?
+        != if effect_contract {
+            "re.function-declaration@0.2.0"
+        } else {
+            "re.function-declaration@0.1.0"
+        }
+    {
         return Err(ProjectError::new(
             "native-project-module-surface-function-invalid",
         ));
@@ -1571,6 +1869,7 @@ fn validate_function_capability_calls(
             allowed_capabilities,
             resources,
             declared_capabilities,
+            !effect_contract,
         )?;
         let call_id = string(&call_fields, "id")?;
         if !valid_binding(call_id) {
@@ -1633,7 +1932,135 @@ fn validate_function_capability_calls(
             ));
         }
     }
+    if !effect_contract
+        && exports.iter().any(|export| {
+            declaration_name == format!("{}.{}", module, export.name)
+                && export.effect_contract.is_some()
+        })
+    {
+        return Err(ProjectError::new(
+            "function-export-effect-contract-mismatch",
+        ));
+    }
+    if effect_contract {
+        let (interface, calls) =
+            crate::function_effect::validate_declaration_with_review_and_registry(
+                value,
+                declared_capabilities,
+                registry,
+            )?;
+        let Some(exported) = exports.iter().find(|export| export.name == interface.name) else {
+            return Err(
+                ProjectError::new("function-export-effect-contract-mismatch")
+                    .with_detail("export", declaration_name),
+            );
+        };
+        if exported.kind != "function"
+            || exported.contract_digest != interface.digest()
+            || exported.effect_contract.as_ref() != Some(&interface)
+        {
+            return Err(
+                ProjectError::new("function-export-effect-contract-mismatch")
+                    .with_detail("export", declaration_name),
+            );
+        }
+        return Ok(Some((interface, calls)));
+    }
+    Ok(None)
+}
+
+fn validate_function_call_closures(
+    interfaces: &BTreeMap<String, FunctionEffectInterface>,
+    calls: &[(String, String)],
+    package: &NativePackage,
+) -> Result<(), ProjectError> {
+    let mut graph: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (caller, callee) in calls {
+        let outer = interfaces.get(&format!("\0{}", caller)).ok_or_else(|| {
+            ProjectError::new("function-call-contract-missing")
+                .with_detail("caller", caller)
+                .with_detail("callee", callee)
+        })?;
+        let inner = resolve_callee_interface(interfaces, package, caller, callee)?;
+        if !crate::function_effect::requirements_contains(&outer.requires, &inner.requires) {
+            return Err(ProjectError::new("function-call-effect-contract-exceeded")
+                .with_detail("caller", caller)
+                .with_detail("callee", callee));
+        }
+        graph
+            .entry(caller.as_str())
+            .or_default()
+            .push(callee.as_str());
+    }
+    fn visit<'a>(
+        node: &'a str,
+        graph: &BTreeMap<&'a str, Vec<&'a str>>,
+        visiting: &mut BTreeSet<&'a str>,
+        visited: &mut BTreeSet<&'a str>,
+    ) -> Result<(), ProjectError> {
+        if visited.contains(node) {
+            return Ok(());
+        }
+        if !visiting.insert(node) {
+            return Err(ProjectError::new("function-call-cycle").with_detail("cycle", node));
+        }
+        for callee in graph.get(node).into_iter().flatten() {
+            visit(callee, graph, visiting, visited)?;
+        }
+        visiting.remove(node);
+        visited.insert(node);
+        Ok(())
+    }
+    let mut visiting = BTreeSet::new();
+    let mut visited = BTreeSet::new();
+    for node in graph.keys() {
+        visit(node, &graph, &mut visiting, &mut visited)?;
+    }
     Ok(())
+}
+
+fn resolve_callee_interface<'a>(
+    interfaces: &'a BTreeMap<String, FunctionEffectInterface>,
+    package: &NativePackage,
+    caller: &str,
+    callee: &str,
+) -> Result<&'a FunctionEffectInterface, ProjectError> {
+    let missing = || {
+        ProjectError::new("function-call-contract-missing")
+            .with_detail("caller", caller)
+            .with_detail("callee", callee)
+    };
+    let caller_module = caller.rsplit_once('.').map_or(caller, |(module, _)| module);
+    let (callee_module, callee_export) = callee
+        .rsplit_once('.')
+        .map_or((callee, ""), |(module, export)| (module, export));
+    if caller_module == callee_module {
+        return interfaces.get(&format!("\0{}", callee)).ok_or_else(missing);
+    }
+    let caller_package = package
+        .modules
+        .iter()
+        .find(|module| module.name == caller_module)
+        .ok_or_else(missing)?;
+    let dependency = caller_package
+        .interface
+        .dependencies
+        .iter()
+        .find(|dependency| dependency.module == callee_module);
+    let Some(dependency) = dependency else {
+        return interfaces.get(&format!("\0{}", callee)).ok_or_else(missing);
+    };
+    let key = match dependency.scope.as_str() {
+        "package" => format!("\0{}", callee),
+        "external" => format!(
+            "{}\0{}\0{}",
+            dependency.package_digest.as_deref().ok_or_else(missing)?,
+            callee_module,
+            callee_export,
+        ),
+        _ => return Err(missing()),
+    };
+    interfaces.get(&key).ok_or_else(missing)
 }
 
 fn validate_capability_resource_authority(
@@ -1642,7 +2069,8 @@ fn validate_capability_resource_authority(
     resource: &JsonValue,
     allowed_capabilities: &BTreeSet<String>,
     resources: &[NativeResource],
-    declared_capabilities: &BTreeSet<(String, String, String)>,
+    declared_capabilities: &BTreeSet<crate::function_effect::ReviewCapability>,
+    member_named_access: bool,
 ) -> Result<(), ProjectError> {
     let instance = string(capability_fields, "instance")?;
     let member = string(capability_fields, "member")?;
@@ -1652,11 +2080,9 @@ fn validate_capability_resource_authority(
             "native-project-module-surface-capability-not-allowed",
         ));
     }
-    if !declared_capabilities.contains(&(
-        node_uid.to_owned(),
-        member.to_owned(),
-        reference.to_owned(),
-    )) {
+    if !declared_capabilities.iter().any(|review| {
+        review.uid == node_uid && review.member == member && review.reference == reference
+    }) {
         return Err(ProjectError::new(
             "native-project-module-surface-capability-detached",
         ));
@@ -1680,7 +2106,7 @@ fn validate_capability_resource_authority(
     let instance_resource = instance.strip_prefix('@');
     if (instance_resource != Some(declared_resource.alias.as_str())
         && instance_resource != Some(declared_resource.key.as_str()))
-        || access != member
+        || (member_named_access && access != member)
     {
         return Err(ProjectError::new(
             "native-project-module-surface-resource-mismatch",
@@ -2288,7 +2714,10 @@ fn validate_artifact(
     Ok(())
 }
 
-fn parse_project_manifest(value: &JsonValue) -> Result<ProjectManifestParts, ProjectError> {
+fn parse_project_manifest(
+    value: &JsonValue,
+    registry: Option<&DeclaredEffectRegistry>,
+) -> Result<ProjectManifestParts, ProjectError> {
     let entries = exact_object(
         value,
         &[
@@ -2350,6 +2779,7 @@ fn parse_project_manifest(value: &JsonValue) -> Result<ProjectManifestParts, Pro
         entries
             .get("package_manifest")
             .ok_or_else(|| ProjectError::new("missing-project-package-manifest"))?,
+        registry,
     )?;
     Ok((modules, package, agents, allowed_capabilities, resources))
 }
@@ -2435,7 +2865,7 @@ fn parse_resources(value: &JsonValue) -> Result<Vec<NativeResource>, ProjectErro
             uid: string(&entries, "uid")?.to_owned(),
         };
         if !valid_binding(&resource.alias)
-            || !valid_binding(&resource.key)
+            || !valid_name(&resource.key)
             || !valid_module_uid(&resource.uid)
             || !aliases.insert(resource.alias.clone())
             || !keys.insert(resource.key.clone())
@@ -2458,7 +2888,10 @@ fn parse_project_module(value: &JsonValue) -> Result<NativeProjectModule, Projec
     })
 }
 
-fn parse_package(value: &JsonValue) -> Result<NativePackage, ProjectError> {
+fn parse_package(
+    value: &JsonValue,
+    registry: Option<&DeclaredEffectRegistry>,
+) -> Result<NativePackage, ProjectError> {
     let entries = exact_object(
         value,
         &["external_interfaces", "modules", "package", "schema"],
@@ -2468,11 +2901,11 @@ fn parse_package(value: &JsonValue) -> Result<NativePackage, ProjectError> {
     }
     let modules = array(&entries, "modules")?
         .iter()
-        .map(parse_package_module)
+        .map(|value| parse_package_module(value, registry))
         .collect::<Result<Vec<_>, _>>()?;
     let external_interfaces = array(&entries, "external_interfaces")?
         .iter()
-        .map(parse_external_interface)
+        .map(|value| parse_external_interface(value, registry))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(NativePackage {
         external_interfaces,
@@ -2482,7 +2915,10 @@ fn parse_package(value: &JsonValue) -> Result<NativePackage, ProjectError> {
     })
 }
 
-fn parse_package_module(value: &JsonValue) -> Result<NativeModule, ProjectError> {
+fn parse_package_module(
+    value: &JsonValue,
+    registry: Option<&DeclaredEffectRegistry>,
+) -> Result<NativeModule, ProjectError> {
     let entries = exact_object(
         value,
         &[
@@ -2496,6 +2932,7 @@ fn parse_package_module(value: &JsonValue) -> Result<NativeModule, ProjectError>
         entries
             .get("interface")
             .ok_or_else(|| ProjectError::new("unsupported-module-interface"))?,
+        registry,
     )?;
     Ok(NativeModule {
         implementation_digest: string(&entries, "implementation_digest")?.to_owned(),
@@ -2505,7 +2942,10 @@ fn parse_package_module(value: &JsonValue) -> Result<NativeModule, ProjectError>
     })
 }
 
-fn parse_external_interface(value: &JsonValue) -> Result<NativeExternalInterface, ProjectError> {
+fn parse_external_interface(
+    value: &JsonValue,
+    registry: Option<&DeclaredEffectRegistry>,
+) -> Result<NativeExternalInterface, ProjectError> {
     let entries = exact_object(
         value,
         &["interface", "interface_digest", "module", "package_digest"],
@@ -2515,6 +2955,7 @@ fn parse_external_interface(value: &JsonValue) -> Result<NativeExternalInterface
             entries
                 .get("interface")
                 .ok_or_else(|| ProjectError::new("unsupported-module-interface"))?,
+            registry,
         )?,
         interface_digest: string(&entries, "interface_digest")?.to_owned(),
         module: string(&entries, "module")?.to_owned(),
@@ -2522,21 +2963,25 @@ fn parse_external_interface(value: &JsonValue) -> Result<NativeExternalInterface
     })
 }
 
-fn parse_interface(value: &JsonValue) -> Result<NativeInterface, ProjectError> {
+fn parse_interface(
+    value: &JsonValue,
+    registry: Option<&DeclaredEffectRegistry>,
+) -> Result<NativeInterface, ProjectError> {
     let entries = exact_object(value, &["dependencies", "exports", "module", "schema"])?;
     let dependencies = array(&entries, "dependencies")?
         .iter()
         .map(parse_dependency)
         .collect::<Result<Vec<_>, _>>()?;
+    let schema = string(&entries, "schema")?.to_owned();
     let exports = array(&entries, "exports")?
         .iter()
-        .map(parse_export)
+        .map(|value| parse_export(value, &schema, registry))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(NativeInterface {
         dependencies,
         exports,
         module: string(&entries, "module")?.to_owned(),
-        schema: string(&entries, "schema")?.to_owned(),
+        schema,
     })
 }
 
@@ -2571,10 +3016,25 @@ fn parse_dependency(value: &JsonValue) -> Result<NativeDependency, ProjectError>
     })
 }
 
-fn parse_export(value: &JsonValue) -> Result<NativeExport, ProjectError> {
-    let raw = exact_object(value, &["contract_digest", "kind", "name"])?;
+fn parse_export(
+    value: &JsonValue,
+    schema: &str,
+    registry: Option<&DeclaredEffectRegistry>,
+) -> Result<NativeExport, ProjectError> {
+    let raw = exact_object(
+        value,
+        if schema == "re.module-interface@0.2.0" {
+            &["contract_digest", "effect_contract", "kind", "name"][..]
+        } else {
+            &["contract_digest", "kind", "name"][..]
+        },
+    )?;
     Ok(NativeExport {
         contract_digest: string(&raw, "contract_digest")?.to_owned(),
+        effect_contract: raw
+            .get("effect_contract")
+            .map(|value| crate::function_effect::parse_interface_with_registry(value, registry))
+            .transpose()?,
         kind: string(&raw, "kind")?.to_owned(),
         name: string(&raw, "name")?.to_owned(),
     })
@@ -2667,8 +3127,10 @@ fn validate_package(package: &NativePackage) -> Result<(), ProjectError> {
 }
 
 fn validate_interface(interface: &NativeInterface) -> Result<(), ProjectError> {
-    if interface.schema != "re.module-interface@0.1.0"
-        || !valid_name(&interface.module)
+    if !matches!(
+        interface.schema.as_str(),
+        "re.module-interface@0.1.0" | "re.module-interface@0.2.0"
+    ) || !valid_name(&interface.module)
         || interface.exports.iter().any(|export| {
             !valid_binding(&export.name)
                 || !valid_digest(&export.contract_digest)
@@ -2676,6 +3138,39 @@ fn validate_interface(interface: &NativeInterface) -> Result<(), ProjectError> {
         })
     {
         return Err(ProjectError::new("invalid-module-interface"));
+    }
+    if interface.schema == "re.module-interface@0.1.0"
+        && interface
+            .exports
+            .iter()
+            .any(|export| export.effect_contract.is_some())
+    {
+        return Err(ProjectError::new("unexpected-module-export-field"));
+    }
+    if interface.schema == "re.module-interface@0.2.0" {
+        for export in &interface.exports {
+            match (&export.effect_contract, export.kind.as_str()) {
+                (None, "function") => {
+                    return Err(ProjectError::new("missing-function-effect-contract"));
+                }
+                (Some(_), "type" | "value") => {
+                    return Err(ProjectError::new("non-function-effect-contract"));
+                }
+                (Some(contract), _) => {
+                    if contract.digest() != export.contract_digest {
+                        return Err(ProjectError::new(
+                            "function-effect-contract-digest-mismatch",
+                        ));
+                    }
+                    if contract.name != export.name || contract.module != interface.module {
+                        return Err(ProjectError::new(
+                            "function-effect-contract-identity-mismatch",
+                        ));
+                    }
+                }
+                _ => {}
+            }
+        }
     }
     let mut exports = BTreeSet::new();
     if interface
@@ -3037,14 +3532,18 @@ fn dependency_json(dependency: &NativeDependency) -> JsonValue {
 }
 
 fn export_json(export: &NativeExport) -> JsonValue {
-    object(vec![
+    let mut fields = vec![
         (
             "contract_digest",
             JsonValue::String(export.contract_digest.clone()),
         ),
         ("kind", JsonValue::String(export.kind.clone())),
         ("name", JsonValue::String(export.name.clone())),
-    ])
+    ];
+    if let Some(contract) = &export.effect_contract {
+        fields.push(("effect_contract", contract.to_json()));
+    }
+    object(fields)
 }
 
 fn project_module_json(module: &NativeProjectModule) -> JsonValue {
@@ -3363,7 +3862,7 @@ pub(crate) fn exact_object<'a>(
     Ok(result)
 }
 
-fn require_object_fields(
+pub(crate) fn require_object_fields(
     entries: &BTreeMap<String, &JsonValue>,
     required: &[&str],
     error_code: &str,
@@ -3420,7 +3919,7 @@ fn require_digest(value: &str) -> Result<(), ProjectError> {
     }
 }
 
-fn valid_digest(value: &str) -> bool {
+pub(crate) fn valid_digest(value: &str) -> bool {
     value.len() == 71
         && value.starts_with(DIGEST_PREFIX)
         && value[DIGEST_PREFIX.len()..]
@@ -3428,7 +3927,7 @@ fn valid_digest(value: &str) -> bool {
             .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
 }
 
-fn valid_name(value: &str) -> bool {
+pub(crate) fn valid_name(value: &str) -> bool {
     !value.is_empty()
         && value.split('.').all(|part| {
             !part.is_empty()
@@ -3439,7 +3938,7 @@ fn valid_name(value: &str) -> bool {
         })
 }
 
-fn valid_binding(value: &str) -> bool {
+pub(crate) fn valid_binding(value: &str) -> bool {
     !value.is_empty()
         && value.as_bytes()[0].is_ascii_lowercase()
         && value
@@ -3500,7 +3999,7 @@ fn collect_project_files(
 fn is_project_metadata(relative: &str) -> bool {
     matches!(
         relative,
-        "HANDOFF.md" | "README.md" | "interface-routes.json"
+        "HANDOFF.md" | "README.md" | "interface-routes.json" | "project.lock.json"
     )
 }
 

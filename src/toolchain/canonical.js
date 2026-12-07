@@ -14,6 +14,7 @@ import { validateGraphIdentities } from './graph-identity.js'
 import { isCanonicalInteger } from './integer-literal.js'
 
 const HEADER = executableGrammarHeader('canonical')
+export const CANONICAL_GRAPH_SCHEMA_02 = 're.canonical@0.2.0'
 const UID = '[a-z2-7]{26}'
 const LABEL = '%u[a-z2-7]{7}'
 const IDENTITY = `(${LABEL}): uid\\("(${UID})"\\):`
@@ -44,7 +45,8 @@ export const CANONICAL_GRAPH_SLICE = Object.freeze({
 
 export function serializeCanonicalGraph(graph) {
   assertCanonicalGraphSlice(graph)
-  const lines = [HEADER, `unit ${graph.unit}`]
+  const header = graph.version === '0.2' ? 're 0.2 canonical' : HEADER
+  const lines = [header, `unit ${graph.unit}`]
   for (const capability of sorted(graph.capabilities, 'instance')) {
     lines.push(
       `cap ${renderIdentity(capability)} ${capability.instance} = ${capability.reference}`,
@@ -78,13 +80,13 @@ export function loadCanonicalGraph(source) {
   }
   return loadCanonicalGraphBody(
     source.slice(grammar.value.bodyOffset),
-    { canonicalSource: source },
+    { canonicalSource: source, version: grammar.value.version },
   )
 }
 
 export function loadCanonicalGraphBody(
   body,
-  { canonicalSource = null } = {},
+  { canonicalSource = null, version = EXECUTABLE_GRAMMAR_PROFILE.version } = {},
 ) {
   // A non-semantic sentinel preserves the source line numbers expected by the
   // body parser without letting it consume or reinterpret the real header.
@@ -99,7 +101,7 @@ export function loadCanonicalGraphBody(
     capabilities: [],
     functions: [],
     unit: null,
-    version: EXECUTABLE_GRAMMAR_PROFILE.version,
+    version,
   }
   let index = 1
   while (index < lines.length) {
@@ -172,7 +174,7 @@ function renderStatement(statement) {
     ]
     for (const branch of canonicalBranches(match.branches)) {
       lines.push(
-        `    branch ${renderIdentity(branch)} ${branch.variant} => ${renderCall(branch.value)}`,
+        `    branch ${renderIdentity(branch)} ${branch.variant}${branch.binding === undefined ? '' : `(${branch.binding})`} => ${renderCall(branch.value)}`,
       )
     }
     lines.push('  }')
@@ -384,14 +386,18 @@ function parseBranch(line, lineNumber, state) {
   if (!identity.ok) return identity
   const call = parseCall(match[4], lineNumber, state)
   if (!call.ok) return call
+  const [variant, binding] = match[3].endsWith(')')
+    ? match[3].slice(0, -1).split('(')
+    : [match[3], undefined]
   return {
     ok: true,
     value: {
+      ...(binding === undefined ? {} : { binding }),
       kind: 'match-branch',
       location: location(lineNumber),
       uid: match[2],
       value: call.value,
-      variant: match[3],
+      variant,
     },
   }
 }
@@ -610,7 +616,7 @@ function assertCanonicalGraphSlice(graph) {
   if (graph === null || typeof graph !== 'object') {
     throw unsupportedCanonicalConstruct('graph', typeof graph)
   }
-  if (graph.version !== CANONICAL_GRAPH_SLICE.version) {
+  if (!['0.1', '0.2'].includes(graph.version)) {
     throw unsupportedCanonicalConstruct('graph version', graph.version)
   }
   if (typeof graph.unit !== 'string') {

@@ -17,6 +17,7 @@ under [`doc/`](../doc/).
 | Check current claims and limits / 查看当前能力边界 | [`development-status.md`](development-status.md) |
 | Compare target support / 查看目标兼容性 | [`compatibility.md`](compatibility.md) |
 | Read the execution and CLI contracts / 阅读执行与 CLI 契约 | [`execution-contract.md`](execution-contract.md), [`protocol.md`](protocol.md) |
+| Bind a project check to its checker and registry / 绑定项目检查的工具链与 registry | [`project-toolchain-lock.md`](project-toolchain-lock.md) |
 | Interpret Node test population evidence / 解读 Node 测试人口证据 | [`test-population-evidence.md`](test-population-evidence.md) |
 | Load-time authority / 加载时权威链 | [`load-time-authority.md`](load-time-authority.md) |
 | Inspect historical RC1 evidence / 查看历史 RC1 证据 | [`evidence.md`](evidence.md), [`../experiments/rc1/`](../experiments/rc1/) |
@@ -31,6 +32,22 @@ under [`doc/`](../doc/).
 ### Language And Execution / 语言与执行
 
 - [`language.md`](language.md) and [`language-reference.md`](language-reference.md)
+- [`definition-identity.md`](definition-identity.md) — name-free function identity
+  and resolution on the Node checked-source surface
+- [`function-effect-contract.md`](function-effect-contract.md) — explicit function
+  and module capability/effect ceilings
+- [`supervision-contract.md`](supervision-contract.md) — bounded child failure
+  isolation and declared one-for-one restarts
+- [`language-editions.md`](language-editions.md) — pinned source editions and
+  the separate project module-surface version
+- [`resource-handles.md`](resource-handles.md) — checked child ownership,
+  borrowing, and escape diagnostics
+- [`local-native-candidate.md`](local-native-candidate.md) — reproducible
+  macOS candidate packaging, explicitly before publication
+- [`build-input-binding.md`](build-input-binding.md) — pre-build snapshots
+  bound to exact native executable bytes
+- [`result-value-binding.md`](result-value-binding.md) — bounded native `0.2`
+  result payload binding and artifact semantics
 - [`execution-contract.md`](execution-contract.md) and its
   [Chinese mirror](execution-contract.zh-CN.md)
 - [`protocol.md`](protocol.md)
@@ -63,6 +80,8 @@ under [`doc/`](../doc/).
 - [`rc2-target-expansion-contract.md`](rc2-target-expansion-contract.md)
 - [`promotion/2026-09-08-rc1.md`](promotion/2026-09-08-rc1.md) — the RC1
   promotion record, annotated where its wording no longer holds
+- [`promotion/2026-12-07-main.md`](promotion/2026-12-07-main.md) — local
+  integration candidate and unmet publication gates, explicitly uncommitted
 
 ### Work Packages / 工作包
 

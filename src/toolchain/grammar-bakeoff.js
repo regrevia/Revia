@@ -89,7 +89,7 @@ export function parseGrammarCandidate(
       grammar,
       source,
     })
-    const value = parseProgram(cursor, profile)
+    const value = parseProgram(cursor, profile, header.value.version)
     return {
       ok: true,
       parseCount: 1,
@@ -133,7 +133,7 @@ export function summarizeCandidateCst(cst) {
   }
 }
 
-function parseProgram(cursor, profile) {
+function parseProgram(cursor, profile, version) {
   cursor.expect('unit')
   const unit = takeRole(cursor, profile.semanticSymbol, 'semantic symbol')
   const capabilities = []
@@ -183,7 +183,7 @@ function parseProgram(cursor, profile) {
     }],
     kind: 'candidate-program',
     unit,
-    version: '0.1',
+    version,
   }
 }
 

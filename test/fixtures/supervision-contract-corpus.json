@@ -1,0 +1,133 @@
+{
+  "schema": "revia.supervision-contract-corpus@0.1.0",
+  "graph_revision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "tasks": [
+    {
+      "branch": "worker",
+      "graph_revision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "scope_path": [
+        "runtime"
+      ],
+      "mutable_aliases": [],
+      "resources": [
+        {
+          "alias": "worker",
+          "key": "worker",
+          "mode": "read"
+        }
+      ],
+      "task_id": "sha256:4b0548bde5606c778e649fea1c57412c5b4305bdf56154c82c816a95a5666913"
+    },
+    {
+      "branch": "sibling",
+      "graph_revision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "scope_path": [
+        "runtime"
+      ],
+      "mutable_aliases": [],
+      "resources": [
+        {
+          "alias": "sibling",
+          "key": "sibling",
+          "mode": "read"
+        }
+      ],
+      "task_id": "sha256:f4f99fb02836b2b2b8c8d1fbd16f2be4da68fc98c4e13689710c5491b5f9f64c"
+    }
+  ],
+  "contract": {
+    "children": [
+      {
+        "branch": "worker",
+        "entry": "run",
+        "graph_revision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "module": "agent.worker",
+        "restart": "transient",
+        "scope_path": [
+          "runtime"
+        ],
+        "task_id": "sha256:4b0548bde5606c778e649fea1c57412c5b4305bdf56154c82c816a95a5666913"
+      },
+      {
+        "branch": "sibling",
+        "entry": "run",
+        "graph_revision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "module": "agent.sibling",
+        "restart": "transient",
+        "scope_path": [
+          "runtime"
+        ],
+        "task_id": "sha256:f4f99fb02836b2b2b8c8d1fbd16f2be4da68fc98c4e13689710c5491b5f9f64c"
+      }
+    ],
+    "graph_revision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "restart": {
+      "max_restarts": 1,
+      "window_ms": 100
+    },
+    "schema": "re.supervision-contract@0.1.0",
+    "strategy": "one_for_one",
+    "supervisor": "agent.runtime.supervisor"
+  },
+  "expected_contract_digest": "sha256:c794f816d07701e33f4298f81c5304ab5e41a8646f178e1225c2b05a5a0b9a51",
+  "expected_receipt": {
+    "contract_digest": "sha256:c794f816d07701e33f4298f81c5304ab5e41a8646f178e1225c2b05a5a0b9a51",
+    "graph_revision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "schema": "re.supervision-receipt@0.1.0",
+    "supervision": {
+      "declared": true,
+      "restart": {
+        "max_restarts": 1,
+        "window_ms": 100
+      },
+      "restart_window_ms": 0,
+      "restarts": 1
+    },
+    "units": [
+      {
+        "attempts": 1,
+        "branch": "sibling",
+        "entry": "run",
+        "failures": [],
+        "graph_revision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "module": "agent.sibling",
+        "outcome": "completed",
+        "restart_window_ms": null,
+        "restarts": 0,
+        "scope_path": [
+          "runtime"
+        ],
+        "task_id": "sha256:f4f99fb02836b2b2b8c8d1fbd16f2be4da68fc98c4e13689710c5491b5f9f64c",
+        "unit": "sibling",
+        "value": "sibling-finished"
+      },
+      {
+        "attempts": 2,
+        "branch": "worker",
+        "entry": "run",
+        "failures": [
+          {
+            "attempt": 1,
+            "error": {
+              "code": "worker-failed",
+              "detail": "contained"
+            }
+          }
+        ],
+        "graph_revision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "module": "agent.worker",
+        "outcome": "completed",
+        "restart_window_ms": 0,
+        "restarts": 1,
+        "scope_path": [
+          "runtime"
+        ],
+        "task_id": "sha256:4b0548bde5606c778e649fea1c57412c5b4305bdf56154c82c816a95a5666913",
+        "unit": "worker",
+        "value": "worker-finished"
+      }
+    ],
+    "strategy": "one_for_one",
+    "supervisor": "agent.runtime.supervisor"
+  }
+}

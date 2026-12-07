@@ -14,6 +14,10 @@ pub struct GraphError {
     pub code: String,
     pub actual: Option<String>,
     pub expected: Option<String>,
+    /// A bridge failure's precise cause, retained alongside the stable coarse
+    /// code. The CLI exposes these only through its versioned opt-in envelope.
+    pub failure_kind: Option<String>,
+    pub failure_code: Option<String>,
 }
 
 impl GraphError {
@@ -22,7 +26,19 @@ impl GraphError {
             code: code.to_owned(),
             actual: None,
             expected: None,
+            failure_kind: None,
+            failure_code: None,
         }
+    }
+
+    pub(crate) fn with_capability_failure(
+        mut self,
+        kind: impl Into<String>,
+        code: impl Into<String>,
+    ) -> Self {
+        self.failure_kind = Some(kind.into());
+        self.failure_code = Some(code.into());
+        self
     }
 
     pub(crate) fn with_actual(mut self, actual: impl Into<String>) -> Self {
@@ -128,6 +144,8 @@ pub struct BranchNode {
     pub kind: String,
     pub uid: String,
     pub variant: String,
+    /// A result payload binding in `re 0.2`; `None` is the 0.1 wildcard.
+    pub binding: Option<String>,
     pub value: Call,
 }
 
@@ -172,6 +190,11 @@ pub struct ReviewManifest {
 }
 
 pub fn parse_compact_graph(source: &str, file: &str) -> Result<Graph, GraphError> {
+    let version = if source.starts_with("re 0.2 compact\n") {
+        "0.2"
+    } else {
+        "0.1"
+    };
     let tokens = tokenize_source(source, file).map_err(|diagnostic| {
         GraphError::new(&diagnostic.code)
             .with_actual(diagnostic.actual.unwrap_or(diagnostic.lexeme))
@@ -213,8 +236,13 @@ pub fn parse_compact_graph(source: &str, file: &str) -> Result<Graph, GraphError
             let binding = cursor.take("value binding")?.text;
             let statement_uid = ids.next();
             cursor.expect("=")?;
-            let value =
-                parse_compact_call(&mut cursor, &capabilities, &mut function.literals, &mut ids)?;
+            let value = parse_compact_call(
+                &mut cursor,
+                &capabilities,
+                &mut function.literals,
+                &mut ids,
+                version,
+            )?;
             function.statements.push(Statement::Let {
                 kind: "let".to_owned(),
                 uid: statement_uid,
@@ -224,8 +252,13 @@ pub fn parse_compact_graph(source: &str, file: &str) -> Result<Graph, GraphError
         } else if cursor.peek().text == "return" {
             cursor.expect("return")?;
             let statement_uid = ids.next();
-            let value =
-                parse_compact_match(&mut cursor, &capabilities, &mut function.literals, &mut ids)?;
+            let value = parse_compact_match(
+                &mut cursor,
+                &capabilities,
+                &mut function.literals,
+                &mut ids,
+                version,
+            )?;
             function.statements.push(Statement::Return {
                 kind: "return".to_owned(),
                 uid: statement_uid,
@@ -238,7 +271,7 @@ pub fn parse_compact_graph(source: &str, file: &str) -> Result<Graph, GraphError
     cursor.expect("}")?;
     cursor.expect_end()?;
     Ok(Graph {
-        version: VERSION.to_owned(),
+        version: version.to_owned(),
         unit,
         capabilities,
         functions: vec![function],
@@ -261,7 +294,7 @@ pub fn check_graph_with_declared_schemas(
 ) -> Result<Graph, GraphError> {
     validate_declarations(declared)?;
     validate_identities(&graph)?;
-    if graph.version != VERSION {
+    if graph.version != VERSION && graph.version != "0.2" {
         return Err(GraphError::new("unsupported-language-version"));
     }
     for capability in &graph.capabilities {
@@ -287,6 +320,17 @@ pub fn check_graph_with_declared_schemas(
         for literal in &function.literals {
             validate_literal(literal)?;
         }
+        let result_types = function
+            .statements
+            .iter()
+            .filter_map(|statement| match statement {
+                Statement::Let { uid, value, .. } => {
+                    call_result_type(value, declared).map(|types| (uid.clone(), types))
+                }
+                Statement::Return { .. } => None,
+            })
+            .collect::<std::collections::BTreeMap<_, _>>();
+        let no_bound_types = std::collections::BTreeMap::new();
         for statement in &mut function.statements {
             match statement {
                 Statement::Let {
@@ -298,7 +342,13 @@ pub fn check_graph_with_declared_schemas(
                     if producers.insert(binding.clone(), uid.clone()).is_some() {
                         return Err(GraphError::new("duplicate-value-binding"));
                     }
-                    check_call(value, &capabilities, &function.literals, declared)?;
+                    check_call(
+                        value,
+                        &capabilities,
+                        &function.literals,
+                        declared,
+                        &no_bound_types,
+                    )?;
                     if binding.is_empty() {
                         return Err(GraphError::new("invalid-value-binding"));
                     }
@@ -313,8 +363,50 @@ pub fn check_graph_with_declared_schemas(
                     if value.branches.is_empty() {
                         return Err(GraphError::new("non-exhaustive-result-match"));
                     }
-                    for branch in &value.branches {
-                        check_call(&branch.value, &capabilities, &function.literals, declared)?;
+                    if graph.version == "0.2" && !result_types.contains_key(&value.input_producer) {
+                        return Err(GraphError::new("result-match-subject-not-result"));
+                    }
+                    for branch in &mut value.branches {
+                        let mut bound_types = std::collections::BTreeMap::new();
+                        if let Some(alias) = &branch.binding {
+                            if !valid_result_alias(alias) {
+                                return Err(GraphError::new("reserved-canonical-label")
+                                    .with_actual(alias.clone())
+                                    .with_expected("compact alias not starting with %u"));
+                            }
+                            if graph.version != "0.2" {
+                                return Err(GraphError::new("result-binding-unsupported"));
+                            }
+                            let Some((ok_type, err_type)) = result_types.get(&value.input_producer)
+                            else {
+                                return Err(GraphError::new("result-match-subject-not-result"));
+                            };
+                            let projected = match branch.variant.as_str() {
+                                "ok" => ok_type,
+                                "err" => err_type,
+                                _ => return Err(GraphError::new("unsupported-result-variant")),
+                            };
+                            bound_types.insert(branch.uid.clone(), projected.clone());
+                            let mut used = false;
+                            for argument in &mut branch.value.arguments {
+                                if argument.endpoint == *alias {
+                                    argument.endpoint = branch.uid.clone();
+                                }
+                                if argument.endpoint == branch.uid {
+                                    used = true;
+                                }
+                            }
+                            if !used {
+                                return Err(GraphError::new("result-binding-unused"));
+                            }
+                        }
+                        check_call(
+                            &branch.value,
+                            &capabilities,
+                            &function.literals,
+                            declared,
+                            &bound_types,
+                        )?;
                     }
                 }
             }
@@ -329,7 +421,12 @@ pub fn serialize_canonical_graph(graph: &Graph) -> Result<String, GraphError> {
     capabilities.sort_by(|left, right| left.instance.as_bytes().cmp(right.instance.as_bytes()));
     let mut functions = graph.functions.clone();
     functions.sort_by(|left, right| left.name.as_bytes().cmp(right.name.as_bytes()));
-    let mut lines = vec![CANONICAL_HEADER.to_owned(), format!("unit {}", graph.unit)];
+    let header = if graph.version == "0.2" {
+        "re 0.2 canonical"
+    } else {
+        CANONICAL_HEADER
+    };
+    let mut lines = vec![header.to_owned(), format!("unit {}", graph.unit)];
     for capability in capabilities {
         lines.push(format!(
             "cap {} {} = {}",
@@ -366,9 +463,20 @@ pub fn serialize_canonical_graph(graph: &Graph) -> Result<String, GraphError> {
 }
 
 pub fn load_canonical_graph(source: &str) -> Result<Graph, GraphError> {
-    if !source.starts_with(&format!("{CANONICAL_HEADER}\n")) {
+    load_canonical_graph_with_declarations(source, &[])
+}
+
+pub fn load_canonical_graph_with_declarations(
+    source: &str,
+    declared: &[DeclaredSchema],
+) -> Result<Graph, GraphError> {
+    let version = if source.starts_with("re 0.2 canonical\n") {
+        "0.2"
+    } else if source.starts_with(&format!("{CANONICAL_HEADER}\n")) {
+        VERSION
+    } else {
         return Err(GraphError::new("invalid-grammar-header"));
-    }
+    };
     let mut lines = source.split('\n').collect::<Vec<_>>();
     if lines.last() == Some(&"") {
         lines.pop();
@@ -406,13 +514,13 @@ pub fn load_canonical_graph(source: &str) -> Result<Graph, GraphError> {
         return Err(GraphError::new("unexpected-canonical-line"));
     }
     let mut graph = Graph {
-        version: VERSION.to_owned(),
+        version: version.to_owned(),
         unit: unit.ok_or_else(|| GraphError::new("missing-unit"))?,
         capabilities,
         functions,
     };
     resolve_labels(&mut graph, &state)?;
-    let checked = check_graph(graph)?;
+    let checked = check_graph_with_declared_schemas(graph, declared)?;
     let expected = serialize_canonical_graph(&checked)?;
     if expected != source {
         return Err(GraphError::new("non-canonical-source"));
@@ -471,6 +579,7 @@ fn parse_compact_call(
     capabilities: &[CapabilityNode],
     literals: &mut Vec<LiteralNode>,
     ids: &mut IdFactory,
+    version: &str,
 ) -> Result<Call, GraphError> {
     let operation = cursor.take("operation call")?.text;
     let target = compact_target(&operation, capabilities)?;
@@ -503,18 +612,25 @@ fn parse_compact_call(
                     column: 0,
                 }
             };
-            let (type_name, value_text) = contextual_literal(&target, &name, &value)?;
-            let literal_uid = ids.next();
-            literals.push(LiteralNode {
-                kind: "literal".to_owned(),
-                uid: literal_uid.clone(),
-                type_name,
-                value: value_text,
-            });
-            arguments.push(Argument {
-                name,
-                endpoint: literal_uid,
-            });
+            let endpoint = if version == "0.2" && value.text.starts_with('%') {
+                if !valid_result_alias(&value.text) {
+                    return Err(GraphError::new("reserved-canonical-label")
+                        .with_actual(value.text.clone())
+                        .with_expected("compact alias not starting with %u"));
+                }
+                value.text.clone()
+            } else {
+                let (type_name, value_text) = contextual_literal(&target, &name, &value)?;
+                let literal_uid = ids.next();
+                literals.push(LiteralNode {
+                    kind: "literal".to_owned(),
+                    uid: literal_uid.clone(),
+                    type_name,
+                    value: value_text,
+                });
+                literal_uid
+            };
+            arguments.push(Argument { name, endpoint });
             if cursor.peek().text != "," {
                 break;
             }
@@ -535,6 +651,7 @@ fn parse_compact_match(
     capabilities: &[CapabilityNode],
     literals: &mut Vec<LiteralNode>,
     ids: &mut IdFactory,
+    version: &str,
 ) -> Result<MatchNode, GraphError> {
     cursor.expect("match")?;
     let input = cursor.take("matched value")?.text;
@@ -544,15 +661,27 @@ fn parse_compact_match(
     while cursor.peek().text != "}" {
         let variant = cursor.take("match variant")?.text;
         cursor.expect("(")?;
-        cursor.expect("_")?;
+        let binding = if version == "0.2" && cursor.peek().text.starts_with('%') {
+            let alias = cursor.take("result binding")?.text;
+            if !valid_result_alias(&alias) {
+                return Err(GraphError::new("reserved-canonical-label")
+                    .with_actual(alias)
+                    .with_expected("compact alias not starting with %u"));
+            }
+            Some(alias)
+        } else {
+            cursor.expect("_")?;
+            None
+        };
         cursor.expect(")")?;
         cursor.expect("=>")?;
         let branch_uid = ids.next();
-        let call = parse_compact_call(cursor, capabilities, literals, ids)?;
+        let call = parse_compact_call(cursor, capabilities, literals, ids, version)?;
         branches.push(BranchNode {
             kind: "match-branch".to_owned(),
             uid: branch_uid,
             variant,
+            binding,
             value: call,
         });
     }
@@ -565,12 +694,16 @@ fn parse_compact_match(
     })
 }
 
+fn valid_result_alias(alias: &str) -> bool {
+    alias.starts_with('%') && !alias.starts_with("%u") && alias.len() > 1
+}
+
 fn compact_target(operation: &str, capabilities: &[CapabilityNode]) -> Result<Target, GraphError> {
-    if operation == "process.exit" {
+    if operation == "process.exit" || operation == "std.bytes.decode_utf8" {
         return Ok(Target::PureOperation {
             kind: "pure-operation".to_owned(),
-            operation: "process.exit".to_owned(),
-            schema_reference: "process.exit@0.1.0".to_owned(),
+            operation: operation.to_owned(),
+            schema_reference: format!("{operation}@0.1.0"),
         });
     }
     if !operation.starts_with('@') {
@@ -599,7 +732,20 @@ fn contextual_literal(
     token: &Token,
 ) -> Result<(String, String), GraphError> {
     match target {
-        Target::PureOperation { operation, .. } if operation == "process.exit" => {
+        Target::PureOperation { operation, .. }
+            if operation == "process.exit" || operation == "std.bytes.decode_utf8" =>
+        {
+            if operation == "std.bytes.decode_utf8" {
+                if token.kind != TokenKind::String {
+                    return Err(GraphError::new("invalid-bytes-literal"));
+                }
+                let value = decode_json_string(&token.text)
+                    .ok_or_else(|| GraphError::new("invalid-string-literal"))?;
+                if !is_canonical_bytes(&value) {
+                    return Err(GraphError::new("invalid-bytes-literal"));
+                }
+                return Ok(("bytes".to_owned(), value));
+            }
             if token.kind != TokenKind::Atom || !is_integer(&token.text) {
                 return Err(GraphError::new("invalid-numeric-literal"));
             }
@@ -654,6 +800,9 @@ fn default_argument_name(target: &Target, index: usize) -> Result<String, GraphE
         Target::PureOperation { operation, .. } if operation == "process.exit" => {
             Ok("code".to_owned())
         }
+        Target::PureOperation { operation, .. } if operation == "std.bytes.decode_utf8" => {
+            Ok("value".to_owned())
+        }
         _ => Err(GraphError::new("missing-argument-name")),
     }
 }
@@ -663,6 +812,7 @@ fn check_call(
     capabilities: &std::collections::BTreeMap<String, String>,
     literals: &[LiteralNode],
     declared: &[DeclaredSchema],
+    bound_types: &std::collections::BTreeMap<String, String>,
 ) -> Result<(), GraphError> {
     let (schema, member) = match &call.target {
         Target::CapabilityMember {
@@ -687,6 +837,11 @@ fn check_call(
             if operation == "process.exit" && schema_reference != "process.exit@0.1.0" {
                 return Err(GraphError::new("unsupported-pure-operation"));
             }
+            if operation == "std.bytes.decode_utf8"
+                && schema_reference != "std.bytes.decode_utf8@0.1.0"
+            {
+                return Err(GraphError::new("unsupported-pure-operation"));
+            }
             (schema_reference.as_str(), operation.as_str())
         }
     };
@@ -699,17 +854,58 @@ fn check_call(
             .iter()
             .find(|(name, _)| name == &argument.name)
             .ok_or_else(|| GraphError::new("unknown-argument"))?;
-        let literal = literals
+        let actual = if let Some(literal) = literals
             .iter()
             .find(|literal| literal.uid == argument.endpoint)
-            .ok_or_else(|| GraphError::new("unknown-value-endpoint"))?;
-        if literal.type_name != expected.1 {
+        {
+            literal.type_name.clone()
+        } else if let Some(bound) = bound_types.get(&argument.endpoint) {
+            if bound != &expected.1 {
+                return Err(GraphError::new("result-binding-type-mismatch")
+                    .with_actual(bound.clone())
+                    .with_expected(expected.1.clone()));
+            }
+            bound.clone()
+        } else {
+            return Err(GraphError::new("unknown-edge-endpoint"));
+        };
+        if actual != expected.1 {
             return Err(GraphError::new("literal-type-mismatch")
-                .with_actual(literal.type_name.clone())
+                .with_actual(actual)
                 .with_expected(expected.1.clone()));
         }
     }
     Ok(())
+}
+
+fn call_result_type(call: &Call, declared: &[DeclaredSchema]) -> Option<(String, String)> {
+    let returns = match &call.target {
+        Target::CapabilityMember {
+            schema_reference,
+            member,
+            ..
+        } => match (schema_reference.as_str(), member.as_str()) {
+            ("process.stdout@0.1.0", "write") => "result<unit, io.write_error>".to_owned(),
+            ("process.args@0.1.0", "read") => {
+                "result<list<text.utf8>, process.args_error>".to_owned()
+            }
+            ("fs.read@0.1.0", "read_file") => "result<text.utf8, fs.read_error>".to_owned(),
+            ("fs.write@0.1.0", "write_file") => "result<unit, fs.write_error>".to_owned(),
+            _ => declared_schema(declared, schema_reference)?
+                .members
+                .iter()
+                .find(|entry| entry.name == *member)?
+                .returns
+                .clone()?,
+        },
+        Target::PureOperation { operation, .. } if operation == "std.bytes.decode_utf8" => {
+            "result<text.utf8, std.bytes.decode_error>".to_owned()
+        }
+        _ => return None,
+    };
+    let inner = returns.strip_prefix("result<")?.strip_suffix('>')?;
+    let (ok, err) = split_result_halves(inner)?;
+    Some((ok.trim().to_owned(), err.trim().to_owned()))
 }
 
 fn declared_schema<'a>(
@@ -985,6 +1181,9 @@ fn parameters(
             ("path".to_owned(), "fs.path".to_owned()),
         ]),
         ("process.exit@0.1.0", "process.exit") => Ok(vec![("code".to_owned(), "int".to_owned())]),
+        ("std.bytes.decode_utf8@0.1.0", "std.bytes.decode_utf8") => {
+            Ok(vec![("value".to_owned(), "bytes".to_owned())])
+        }
         _ => Err(GraphError::new("unknown-capability-member")),
     }
 }
@@ -1039,10 +1238,14 @@ fn render_statement(lines: &mut Vec<String>, statement: Statement) -> Result<(),
                 label_of(&value.input_producer)?
             ));
             for branch in branches {
+                let pattern = branch.binding.as_ref().map_or_else(
+                    || branch.variant.clone(),
+                    |binding| format!("{}({})", branch.variant, binding),
+                );
                 lines.push(format!(
                     "    branch {} {} => {}",
                     render_identity(&branch.uid),
-                    branch.variant,
+                    pattern,
                     render_call(&branch.value)?
                 ));
             }
@@ -1343,13 +1546,27 @@ fn parse_canonical_return(
         let mut branch_cursor = LineCursor::new(lines[index]);
         branch_cursor.expect("branch")?;
         let uid = branch_cursor.identity(state)?;
-        let variant = branch_cursor.take()?;
+        let pattern = branch_cursor.take()?;
+        let (variant, binding) = if let Some((variant, binding)) = pattern
+            .strip_suffix(')')
+            .and_then(|pattern| pattern.split_once('('))
+        {
+            (variant.to_owned(), Some(binding.to_owned()))
+        } else if branch_cursor.parts.get(branch_cursor.index).copied() == Some("(") {
+            branch_cursor.expect("(")?;
+            let binding = branch_cursor.take()?;
+            branch_cursor.expect(")")?;
+            (pattern, Some(binding))
+        } else {
+            (pattern, None)
+        };
         branch_cursor.expect("=>")?;
         let call = parse_canonical_call(branch_cursor.remaining(), state)?;
         branches.push(BranchNode {
             kind: "match-branch".to_owned(),
             uid,
             variant,
+            binding,
             value: call,
         });
         index += 1;

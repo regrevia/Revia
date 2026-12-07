@@ -1,0 +1,85 @@
+{
+  "schema": "revia.definition-identity-native@0.1.0",
+  "cases": [
+    {
+      "id": "hello",
+      "source": "re 0.1 compact\n// Smallest runnable Revia example.\n\nunit @hello\n\ncap @stdout: process.stdout@0.1.0\n\nfn @main() -> process.status {\n  %printed = @stdout.write(\"Hello, World!\\n\")\n  return match %printed {\n    ok(_) => process.exit(0)\n    err(_) => process.exit(1)\n  }\n}\n",
+      "digest": "sha256:c08c849868f6bd507523a8c6ad78a36ea2929b645850ac51c839c78fae5d69b2"
+    },
+    {
+      "id": "read-check",
+      "source": "re 0.1 compact\n// fs.read.read_file(path) 的最小可执行路径：默认 UTF-8，结果显式消费。\n\nunit @read_check\n\ncap @input: fs.read@0.1.0\n\nfn @main() -> process.status {\n  %contents = @input.read_file(\"input.txt\")\n  return match %contents {\n    ok(_) => process.exit(0)\n    err(_) => process.exit(2)\n  }\n}\n",
+      "digest": "sha256:3b4ada92309df7c501f28f177f469ffc44360f99cbda22a4142642fb5bf824b4"
+    },
+    {
+      "id": "duplicate",
+      "source": "re 0.1 compact\n// Smallest runnable Revia example.\n\nunit @duplicate\n\ncap @stdout: process.stdout@0.1.0\n\nfn @main() -> process.status {\n  %first = @stdout.write(\"z\")\n  %second = @stdout.write(\"ä\")\n  return match %second {\n    ok(_) => process.exit(0)\n    err(_) => process.exit(1)\n  }\n}\n",
+      "digest": "sha256:67d68e7117abc0730dbaddcdeee93672312b33cbfa5eae9736d52df368ac0ac4"
+    },
+    {
+      "id": "reordered",
+      "source": "re 0.1 compact\n// Smallest runnable Revia example.\n\nunit @duplicate\n\ncap @stdout: process.stdout@0.1.0\n\nfn @main() -> process.status {\n  %second = @stdout.write(\"ä\")\n  %first = @stdout.write(\"z\")\n  return match %second {\n    ok(_) => process.exit(0)\n    err(_) => process.exit(1)\n  }\n}\n",
+      "digest": "sha256:67d68e7117abc0730dbaddcdeee93672312b33cbfa5eae9736d52df368ac0ac4"
+    },
+    {
+      "id": "write-check",
+      "source": "re 0.1 compact\n// fs.write 的最小 bytes source value 端到端样例。\n\nunit @write_check\n\ncap @output: fs.write@0.1.0\n\nfn @main() -> process.status {\n  %written = @output.write_file(path: \"output.txt\", data: \"hex:410042\")\n  return match %written {\n    ok(_) => process.exit(0)\n    err(_) => process.exit(2)\n  }\n}\n",
+      "digest": "sha256:9dbb40a34da059681c732b52cd6964b67e4c4811c50da78d9f01f55983d1e8d1"
+    },
+    {
+      "id": "write-reordered",
+      "source": "re 0.1 compact\n// fs.write 的最小 bytes source value 端到端样例。\n\nunit @write_check\n\ncap @output: fs.write@0.1.0\n\nfn @main() -> process.status {\n  %written = @output.write_file(data: \"hex:410042\", path: \"output.txt\")\n  return match %written {\n    ok(_) => process.exit(0)\n    err(_) => process.exit(2)\n  }\n}\n",
+      "digest": "sha256:9dbb40a34da059681c732b52cd6964b67e4c4811c50da78d9f01f55983d1e8d1"
+    },
+    {
+      "id": "result-binding",
+      "source": "re 0.2 compact\nunit @echo\ncap @input: fs.read@0.1.0\ncap @stdout: process.stdout@0.1.0\nfn @main() -> process.status {\n  %contents = @input.read_file(\"in.txt\")\n  return match %contents {\n    ok(%text) => @stdout.write(%text)\n    err(_) => process.exit(1)\n  }\n}\n",
+      "digest": "sha256:02081afb42b53940632cb02643629ada1629bbd0197ddcb6bf9cccae09e60749"
+    },
+    {
+      "id": "result-binding-renamed",
+      "source": "re 0.2 compact\nunit @echo\ncap @input: fs.read@0.1.0\ncap @stdout: process.stdout@0.1.0\nfn @main() -> process.status {\n  %contents = @input.read_file(\"in.txt\")\n  return match %contents {\n    ok(%message) => @stdout.write(%message)\n    err(_) => process.exit(1)\n  }\n}\n",
+      "digest": "sha256:02081afb42b53940632cb02643629ada1629bbd0197ddcb6bf9cccae09e60749"
+    },
+    {
+      "id": "result-binding-canonical",
+      "source": "re 0.2 canonical\nunit @echo\ncap %uaaaaaaa: uid(\"aaaaaaaaaaaaaaaaaaaaaaaaaa\"): @input = fs.read@0.1.0\ncap %uaaaaaab: uid(\"aaaaaabaaaaaaaaaaaaaaaaaaa\"): @stdout = process.stdout@0.1.0\nfn %uaaaaaac: uid(\"aaaaaacaaaaaaaaaaaaaaaaaaa\"): @main -> process.status {\n  literal %uaaaaaaf: uid(\"aaaaaafaaaaaaaaaaaaaaaaaaa\"): fs.path = \"in.txt\"\n  literal %uaaaaaam: uid(\"aaaaaamaaaaaaaaaaaaaaaaaaa\"): int = 1\n  let %uaaaaaad: uid(\"aaaaaadaaaaaaaaaaaaaaaaaaa\"): %contents = call %uaaaaaae: uid(\"aaaaaaeaaaaaaaaaaaaaaaaaaa\"): @input.read_file(path: %uaaaaaaf)\n  return %uaaaaaag: uid(\"aaaaaagaaaaaaaaaaaaaaaaaaa\"): match %uaaaaaah: uid(\"aaaaaahaaaaaaaaaaaaaaaaaaa\"): %uaaaaaad {\n    branch %uaaaaaak: uid(\"aaaaaakaaaaaaaaaaaaaaaaaaa\"): err => call %uaaaaaal: uid(\"aaaaaalaaaaaaaaaaaaaaaaaaa\"): process.exit@0.1.0(code: %uaaaaaam)\n    branch %uaaaaaai: uid(\"aaaaaaiaaaaaaaaaaaaaaaaaaa\"): ok(%text) => call %uaaaaaaj: uid(\"aaaaaajaaaaaaaaaaaaaaaaaaa\"): @stdout.write(data: %uaaaaaai)\n  }\n}\n",
+      "digest": "sha256:02081afb42b53940632cb02643629ada1629bbd0197ddcb6bf9cccae09e60749"
+    },
+    {
+      "id": "std-bytes-decode",
+      "source": "re 0.1 compact\nunit @decode\nfn @main() -> process.status {\n  %text = std.bytes.decode_utf8(value: \"hex:410042\")\n  return match %text {\n    ok(_) => process.exit(0)\n    err(_) => process.exit(1)\n  }\n}\n",
+      "digest": "sha256:b19b22cb537ef7e03d4dbb3a294be818982de10e46087bc29c9b51856a81d44a"
+    },
+    {
+      "id": "std-bytes-decode-canonical",
+      "source": "re 0.1 canonical\nunit @decode\nfn %uaaaaaaa: uid(\"aaaaaaaaaaaaaaaaaaaaaaaaaa\"): @main -> process.status {\n  literal %uaaaaaad: uid(\"aaaaaadaaaaaaaaaaaaaaaaaaa\"): bytes = hex:410042\n  literal %uaaaaaai: uid(\"aaaaaaiaaaaaaaaaaaaaaaaaaa\"): int = 0\n  literal %uaaaaaal: uid(\"aaaaaalaaaaaaaaaaaaaaaaaaa\"): int = 1\n  let %uaaaaaab: uid(\"aaaaaabaaaaaaaaaaaaaaaaaaa\"): %text = call %uaaaaaac: uid(\"aaaaaacaaaaaaaaaaaaaaaaaaa\"): std.bytes.decode_utf8@0.1.0(value: %uaaaaaad)\n  return %uaaaaaae: uid(\"aaaaaaeaaaaaaaaaaaaaaaaaaa\"): match %uaaaaaaf: uid(\"aaaaaafaaaaaaaaaaaaaaaaaaa\"): %uaaaaaab {\n    branch %uaaaaaaj: uid(\"aaaaaajaaaaaaaaaaaaaaaaaaa\"): err => call %uaaaaaak: uid(\"aaaaaakaaaaaaaaaaaaaaaaaaa\"): process.exit@0.1.0(code: %uaaaaaal)\n    branch %uaaaaaag: uid(\"aaaaaagaaaaaaaaaaaaaaaaaaa\"): ok => call %uaaaaaah: uid(\"aaaaaahaaaaaaaaaaaaaaaaaaa\"): process.exit@0.1.0(code: %uaaaaaai)\n  }\n}\n",
+      "digest": "sha256:b19b22cb537ef7e03d4dbb3a294be818982de10e46087bc29c9b51856a81d44a"
+    }
+  ],
+  "declared_case": {
+    "source": "re 0.1 compact\nunit @declared\ncap @strings: revia.strings@0.1.0\nfn @main() -> process.status {\n  %number = @strings.scalar_count(value: \"abc\")\n  return match %number {\n    ok(_) => process.exit(0)\n    err(_) => process.exit(1)\n  }\n}\n",
+    "registry": {
+      "definitions": [
+        {
+          "identity": "revia.strings",
+          "members": {
+            "scalar_count": {
+              "params": [
+                {
+                  "name": "value",
+                  "type": "text.utf8"
+                }
+              ],
+              "returns": "number.i64",
+              "access": []
+            }
+          },
+          "revision": "0.1.0"
+        }
+      ],
+      "schema": "revia.host-schema-definitions@0.1.0"
+    },
+    "digest": "sha256:8762ccdf2718edca8403a95bb7032793a1f5156f09b938cdf7d6cb8ab4b0f686"
+  }
+}

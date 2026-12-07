@@ -1,0 +1,105 @@
+{
+  "schema": "revia.function-effect-contract-corpus@0.1.0",
+  "cases": [
+    {
+      "id": "stdout-write",
+      "declaration": {
+        "body": {
+          "calls": [],
+          "capability_calls": [
+            {
+              "capability": {
+                "instance": "@output",
+                "member": "write",
+                "reference": "process.stdout@0.1.0"
+              },
+              "error_type": {
+                "kind": "primitive",
+                "name": "bool"
+              },
+              "id": "publish",
+              "input_type": {
+                "kind": "primitive",
+                "name": "bool"
+              },
+              "node_uid": "ddddddddddddddddddddddddde",
+              "output_type": {
+                "kind": "primitive",
+                "name": "bool"
+              },
+              "resource": {
+                "access": "write",
+                "constructor": "process.stdout"
+              }
+            }
+          ],
+          "control_flow": {
+            "kind": "result-flow",
+            "propagation": false,
+            "schema": "re.control-flow-contract@0.1.0",
+            "uses": [
+              {
+                "kind": "match",
+                "variants": [
+                  "err",
+                  "ok"
+                ]
+              }
+            ],
+            "value": {
+              "endpoint": "publish.result",
+              "type": {
+                "kind": "sum",
+                "variants": [
+                  "err",
+                  "ok"
+                ]
+              }
+            }
+          },
+          "effect_edges": [
+            {
+              "access": "write",
+              "call": "publish",
+              "from": "request",
+              "resource": "process.stdout",
+              "to": "publish"
+            }
+          ]
+        },
+        "error_type": {
+          "kind": "primitive",
+          "name": "bool"
+        },
+        "input_type": {
+          "kind": "primitive",
+          "name": "bool"
+        },
+        "module": "agent.output",
+        "name": "publish",
+        "output_type": {
+          "kind": "primitive",
+          "name": "bool"
+        },
+        "requires": {
+          "capabilities": [
+            {
+              "member": "write",
+              "reference": "process.stdout@0.1.0"
+            }
+          ],
+          "effects": [
+            {
+              "access": "write",
+              "resource": {
+                "domain_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+              }
+            }
+          ]
+        },
+        "schema": "re.function-declaration@0.2.0"
+      },
+      "expected_interface_digest": "sha256:4645d8701e05f948e504905afc44abf96f3c58809b25a962a4ac1dbcbf7fef43"
+    }
+  ]
+}

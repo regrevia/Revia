@@ -1,0 +1,56 @@
+{
+  "schema": "revia.result-binding-refusals@0.1.0",
+  "cases": [
+    {
+      "id": "wrong-type",
+      "source": "re 0.2 compact\nunit @echo\ncap @input: fs.read@0.1.0\ncap @stdout: process.stdout@0.1.0\nfn @main() -> process.status {\n  %contents = @input.read_file(\"in.txt\")\n  return match %contents {\n    ok(_) => process.exit(0)\n    err(%error) => @stdout.write(%error)\n  }\n}\n",
+      "expected_code": "result-binding-type-mismatch",
+      "registry": null,
+      "policy": null
+    },
+    {
+      "id": "wrong-scope",
+      "source": "re 0.2 compact\nunit @echo\ncap @input: fs.read@0.1.0\ncap @stdout: process.stdout@0.1.0\nfn @main() -> process.status {\n  %contents = @input.read_file(\"in.txt\")\n  return match %contents {\n    ok(%text) => @stdout.write(%text)\n    err(_) => @stdout.write(%text)\n  }\n}\n",
+      "expected_code": "unknown-edge-endpoint",
+      "registry": null,
+      "policy": null
+    },
+    {
+      "id": "non-result",
+      "source": "re 0.2 compact\nunit @plain\ncap @strings: revia.strings@0.1.0\nfn @main() -> process.status {\n  %number = @strings.scalar_count(value: \"abc\")\n  return match %number {\n    ok(_) => process.exit(0)\n    err(_) => process.exit(1)\n  }\n}\n",
+      "registry": {
+        "definitions": [
+          {
+            "identity": "revia.strings",
+            "members": {
+              "scalar_count": {
+                "params": [
+                  {
+                    "name": "value",
+                    "type": "text.utf8"
+                  }
+                ],
+                "returns": "number.i64",
+                "access": []
+              }
+            },
+            "revision": "0.1.0"
+          }
+        ],
+        "schema": "revia.host-schema-definitions@0.1.0"
+      },
+      "policy": {
+        "grants": [
+          {
+            "members": [
+              "scalar_count"
+            ],
+            "reference": "revia.strings@0.1.0"
+          }
+        ],
+        "schema": "revia.capability-policy@0.1.0"
+      },
+      "expected_code": "result-match-subject-not-result"
+    }
+  ]
+}

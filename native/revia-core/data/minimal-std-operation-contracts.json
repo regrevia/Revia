@@ -1,0 +1,33 @@
+{
+  "std.bytes.decode_utf8": {
+    "error_variants": [
+      "invalid_utf8"
+    ],
+    "kind": "pure",
+    "module": "std.bytes",
+    "name": "decode_utf8",
+    "parameters": [
+      {
+        "name": "value",
+        "type": {
+          "kind": "primitive",
+          "name": "bytes"
+        }
+      }
+    ],
+    "result": {
+      "error": {
+        "arguments": [],
+        "declaration_digest": "sha256:c2b3587ce9ed29a0279096c1b4f81cf48e34fe3a0729ac4b87574173147ee69b",
+        "kind": "declared"
+      },
+      "kind": "result",
+      "ok": {
+        "kind": "primitive",
+        "name": "text.utf8"
+      }
+    },
+    "schema": "re.std-operation@0.1.0",
+    "type_parameters": []
+  }
+}

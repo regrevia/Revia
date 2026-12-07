@@ -13,7 +13,7 @@ const PROCESS_EXIT_PARAMETERS = [
 export function checkProgram(program, { file, registry }) {
   const diagnostics = validateGraphIdentities(program)
 
-  if (program.version !== '0.1') {
+  if (!['0.1', '0.2'].includes(program.version)) {
     diagnostics.push({
       actual: program.version,
       code: 'unsupported-language-version',
@@ -44,7 +44,7 @@ export function checkProgram(program, { file, registry }) {
 
   const capabilities = checkCapabilities(program.capabilities, registry, diagnostics)
   const checkedFunctions = program.functions.map((function_) =>
-    checkFunction(function_, capabilities, program.capabilities, diagnostics),
+    checkFunction(function_, capabilities, program.capabilities, diagnostics, program.version),
   )
 
   if (diagnostics.length > 0) return { diagnostics, ok: false }
@@ -86,7 +86,7 @@ function checkCapabilities(declarations, registry, diagnostics) {
   return capabilities
 }
 
-function checkFunction(function_, capabilities, declarations, diagnostics) {
+function checkFunction(function_, capabilities, declarations, diagnostics, version) {
   const producers = new Map()
   const bindings = new Set()
   const checkedStatements = new Map()
@@ -136,7 +136,7 @@ function checkFunction(function_, capabilities, declarations, diagnostics) {
   for (const statement of returnStatements) {
     checkedStatements.set(
       statement.uid,
-      checkReturn(statement, function_, producers, literalsByUid, diagnostics),
+      checkReturn(statement, function_, producers, literalsByUid, diagnostics, version, capabilities, declarations),
     )
   }
 
@@ -326,7 +326,16 @@ function stdReturnType(operation) {
     : 'std.value'
 }
 
-function checkReturn(statement, function_, producers, literalsByUid, diagnostics) {
+function checkReturn(
+  statement,
+  function_,
+  producers,
+  literalsByUid,
+  diagnostics,
+  version,
+  capabilities,
+  declarations,
+) {
   const match = statement.value
   const producer = producers.get(match.input.producer)
   if (match.input.kind !== 'value-edge' || producer === undefined) {
@@ -334,6 +343,15 @@ function checkReturn(statement, function_, producers, literalsByUid, diagnostics
       ...match.input.location,
       code: 'unknown-edge-endpoint',
       endpoint: match.input.producer,
+    })
+  }
+  const result = version === '0.2' && producer !== undefined
+    ? splitResultType(producer.value.returnType)
+    : null
+  if (version === '0.2' && result === null) {
+    diagnostics.push({
+      ...match.input.location,
+      code: 'result-match-subject-not-result',
     })
   }
 
@@ -354,25 +372,87 @@ function checkReturn(statement, function_, producers, literalsByUid, diagnostics
       })
     }
     variants.add(branch.variant)
-    branches.push({
-      ...branch,
-      value: checkProcessExitCall(branch.value, literalsByUid, diagnostics),
-    })
+    const branchLiterals = new Map(literalsByUid)
+    let value = branch.value
+    if (branch.binding !== undefined) {
+      if (version !== '0.2') {
+        diagnostics.push({ ...branch.location, code: 'result-binding-unsupported' })
+      }
+      if (branch.binding.startsWith('%u')) {
+        diagnostics.push({ ...branch.location, code: 'reserved-canonical-label' })
+      }
+      if (result === null) {
+        diagnostics.push({ ...branch.location, code: 'result-match-subject-not-result' })
+      } else {
+        const type = branch.variant === 'ok' ? result.ok : result.error
+        branchLiterals.set(branch.uid, {
+          kind: 'result-binding', type, value: undefined,
+        })
+        let used = false
+        value = {
+          ...value,
+          arguments: value.arguments.map((argument) => {
+            if (argument.source?.endpoint !== branch.binding
+              && argument.source?.endpoint !== branch.uid) return argument
+            used = true
+            return {
+              ...argument,
+              source: { ...argument.source, endpoint: branch.uid },
+            }
+          }),
+        }
+        if (!used) diagnostics.push({ ...branch.location, code: 'result-binding-unused' })
+      }
+    }
+    if (value.target.kind === 'pure-operation' && value.target.operation === 'process.exit') {
+      branches.push({
+        ...branch,
+        value: checkProcessExitCall(value, branchLiterals, diagnostics),
+      })
+    } else if (version === '0.2'
+      && value.target.kind === 'capability-member'
+      && value.target.schemaReference === 'process.stdout@0.1.0'
+      && value.target.member === 'write') {
+      branches.push({
+        ...branch,
+        value: checkCapabilityCall(value, capabilities, declarations, branchLiterals, diagnostics),
+      })
+    } else {
+      diagnostics.push({
+        ...value.location,
+        code: version === '0.2'
+          ? 'result-status-lowering-unsupported'
+          : 'invalid-return-operation',
+        expected: 'process.exit@0.1.0',
+      })
+      branches.push(branch)
+    }
   }
   const missing = ['err', 'ok'].filter((variant) => !variants.has(variant))
   if (missing.length > 0) {
-    diagnostics.push({
-      ...function_.location,
-      code: 'non-exhaustive-match',
-      missing,
-    })
+    diagnostics.push({ ...function_.location, code: 'non-exhaustive-match', missing })
   }
-
-  return {
-    ...statement,
-    value: { ...match, branches },
-  }
+  return { ...statement, value: { ...match, branches } }
 }
+
+function splitResultType(value) {
+  if (typeof value !== 'string' || !value.startsWith('result<') || !value.endsWith('>')) return null
+  const inner = value.slice(7, -1)
+  let depth = 0
+  for (let index = 0; index < inner.length; index += 1) {
+    const character = inner[index]
+    if (character === '<') depth += 1
+    if (character === '>') depth -= 1
+    if (character === ',' && depth === 0) {
+      const ok = inner.slice(0, index).trim()
+      const error = inner.slice(index + 1).trim()
+      return ok.length > 0 && error.length > 0 ? { ok, error } : null
+    }
+    if (depth < 0) return null
+  }
+  return null
+}
+
 
 function checkProcessExitCall(call, literalsByUid, diagnostics) {
   if (
@@ -405,7 +485,7 @@ function checkProcessExitCall(call, literalsByUid, diagnostics) {
       codeArgument !== undefined
         ? literalsByUid.get(codeArgument.source.endpoint)
         : undefined
-    if (codeLiteral !== undefined) {
+    if (codeLiteral !== undefined && codeLiteral.kind !== 'result-binding') {
       const exitCodeCheck = checkProcessExitLiteral(
         codeLiteral.value,
         codeArgument.location,
@@ -466,7 +546,9 @@ function bindArguments({
       diagnostics.push({
         ...argument.location,
         actual: resolution.type,
-        code: 'argument-type-mismatch',
+        code: resolution.kind === 'result-binding'
+          ? 'result-binding-type-mismatch'
+          : 'argument-type-mismatch',
         expected: parameter.type,
         member,
         parameter: name,
@@ -518,7 +600,12 @@ function resolveArgumentValueEdge(argument, literalsByUid, diagnostics) {
     })
     return undefined
   }
-  return { endpoint: source.endpoint, type: literal.type, value: literal.value }
+  return {
+    endpoint: source.endpoint,
+    kind: literal.kind,
+    type: literal.type,
+    value: literal.value,
+  }
 }
 
 function matchesLiteralType(actual, expected) {

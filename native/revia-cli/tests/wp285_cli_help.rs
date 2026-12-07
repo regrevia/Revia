@@ -15,7 +15,11 @@ fn native_cli_help_and_version_are_stable_without_input_or_path_dependencies() {
     let top_level = run(&root, &["--help"]);
     assert!(top_level.status.success());
     assert!(top_level.stdout.contains("revia native 1.0.0-rc.2.2.1"));
-    assert!(top_level.stdout.contains("check <file>"));
+    assert!(
+        top_level
+            .stdout
+            .contains("check [--schema-registry <registry>] <file>")
+    );
     assert!(
         top_level
             .stdout
@@ -50,7 +54,11 @@ fn native_cli_help_and_version_are_stable_without_input_or_path_dependencies() {
 
     let command_help = run(&root, &["help", "check"]);
     assert!(command_help.status.success());
-    assert!(command_help.stdout.contains("revia check <file>"));
+    assert!(
+        command_help
+            .stdout
+            .contains("revia check [--schema-registry <registry>] <file>")
+    );
     assert!(command_help.stdout.contains("exit 65"));
     assert!(command_help.stdout.contains("exit 66"));
 
@@ -106,6 +114,7 @@ fn native_cli_unreadable_input_reports_a_diagnostic() {
     // JSON diagnostic carrying the path, on the check envelope.
     let root = temp_root();
     fs::create_dir_all(root.join("directory")).unwrap();
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut inputs: Vec<&str> = vec!["absent.re", "directory"];
     #[cfg(unix)]
     {
@@ -203,6 +212,8 @@ fn every_supported_native_command_has_a_help_entry() {
         "verify",
         "run",
         "project-init",
+        "project-reseal",
+        "project-lock",
         "project-check",
         "project-surface-check",
         "project-test",

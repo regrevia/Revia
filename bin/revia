@@ -74,6 +74,8 @@ The Node reference CLI has a separate source-oriented surface:
     [--format json --runtime-receipt | --format json --authority-pin <pin.json>]
   Exactly one program argument collides with native run arity; use the explicit npm command.
   npm run re -- view [--locale zh-CN|en-US] [--format html|svg] <file.re>
+  npm run re -- definition <file.re>
+  npm run re -- definition-resolve --digest <sha256> <file.re>
   view, audit, profile, patch, review-index, build, project-projection,
   project-react, module-surface, project-translate
 
@@ -85,7 +87,7 @@ command_usage() {
   case "$1" in
     check) cat <<'EOF'
 Native: revia check <file.re>
-Reference: npm run re -- check [--format json | --write] <file.re>
+Reference: npm run re -- check [--format json [--repairs] [--explain] [--discarded-values] | --write] <file.re>
 EOF
       ;;
     run) cat <<'EOF'
@@ -100,6 +102,8 @@ Native: revia translate <file.re>
 Reference: npm run re -- translate --format json <file.re>
 EOF
       ;;
+    definition) printf '%s\n' 'Node reference only: npm run re -- definition <file.re>' ;;
+    definition-resolve) printf '%s\n' 'Node reference only: npm run re -- definition-resolve --digest <sha256> <file.re>' ;;
     view) printf '%s\n' 'Node reference only: npm run re -- view [--locale zh-CN|en-US] [--format html|svg] <file.re>' ;;
     audit) printf '%s\n' 'Node reference only: npm run re -- audit --format json <file.re>' ;;
     profile) printf '%s\n' 'Node reference only: npm run re -- profile <file.re>' ;;
@@ -133,7 +137,7 @@ EOF
 
 has_launcher_command_usage() {
   case "$1" in
-    check|run|manifest|translate|view|audit|profile|patch|review-index|build|project-check|project-run|project-translate|project-projection|project-react|module-surface)
+    check|definition|definition-resolve|run|manifest|translate|view|audit|profile|patch|review-index|build|project-check|project-run|project-translate|project-projection|project-react|module-surface)
       return 0
       ;;
     *)
@@ -183,7 +187,7 @@ source_form_diagnostic() {
   printf 'Revia native release CLI %s does not accept this source-form invocation.\n' "$VERSION" >&2
   case "$command" in
     run) printf '%s\n' 'Use the Node reference CLI: npm run re -- run <file.re> [-- <program-args>...]' >&2 ;;
-    view|audit|profile|patch|review-index|build|project-projection|project-react|module-surface)
+    definition|definition-resolve|view|audit|profile|patch|review-index|build|project-projection|project-react|module-surface)
       command_usage "$command" >&2
       ;;
     project-check|project-run|project-translate|check|translate)
@@ -200,7 +204,7 @@ check_source_form_invocation() {
   [ "$#" -gt 0 ] && shift
 
   case "$command" in
-    view|audit|profile|patch|review-index|build|project-projection|project-react|module-surface)
+    definition|definition-resolve|view|audit|profile|patch|review-index|build|project-projection|project-react|module-surface)
       source_form_diagnostic "$command"
       ;;
     run)
@@ -212,8 +216,14 @@ check_source_form_invocation() {
       if [ "${1:-}" = '--write' ] && [ "$#" -eq 2 ] && is_source_file "$2"; then
         source_form_diagnostic "$command"
       fi
-      if [ "${1:-}" = '--format' ] && [ "$#" -eq 3 ] && [ "$2" = 'json' ] && is_source_file "$3"; then
-        source_form_diagnostic "$command"
+      if [ "${1:-}" = '--format' ] && [ "$#" -ge 3 ] && [ "$2" = 'json' ]; then
+        shift 2
+        while [ "$#" -gt 1 ] && { [ "$1" = '--repairs' ] || [ "$1" = '--explain' ] || [ "$1" = '--discarded-values' ]; }; do
+          shift
+        done
+        if [ "$#" -eq 1 ] && is_source_file "$1"; then
+          source_form_diagnostic "$command"
+        fi
       fi
       ;;
     translate)

@@ -1,10 +1,11 @@
 import { createSourceDiagnostic } from './source-diagnostic.js'
+import { languageEdition } from './edition-contract.js'
 import { EXECUTABLE_GRAMMAR_PROFILE } from './executable-grammar-profile.js'
 
 const HEADER_PATTERN = new RegExp(
   `^re ([0-9]+\\.[0-9]+) (${EXECUTABLE_GRAMMAR_PROFILE.forms.join('|')})$`,
 )
-const SUPPORTED_VERSIONS = Object.freeze([EXECUTABLE_GRAMMAR_PROFILE.version])
+const SUPPORTED_VERSIONS = Object.freeze(['0.1', '0.2'])
 
 export function parseExecutableGrammar(source, { file = '<input>' } = {}) {
   const newline = source.indexOf('\n')

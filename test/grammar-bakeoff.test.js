@@ -193,7 +193,7 @@ test('candidate parser attributes header and lexer failures to one phase', () =>
 
 test('header diagnostics use the same Agent-readable source contract', () => {
   const result = parseGrammarCandidate(
-    're 0.2 compact\n',
+    're 0.3 compact\n',
     { file: 'future.re', grammar: 'S2' },
   )
   const diagnostic = result.diagnostics[0]
@@ -210,7 +210,7 @@ test('header diagnostics use the same Agent-readable source contract', () => {
   assert.equal(diagnostic.end_column, 7)
   assert.deepEqual(diagnostic.repair, {
     action: 'choose',
-    expected: ['0.1'],
+    expected: ['0.1', '0.2'],
   })
 })
 

@@ -64,7 +64,8 @@ fn translator_emits_the_minimal_capability_result_and_return_slice() {
         BytecodeInstruction::BranchResult {
             source: 0,
             ok: 2,
-            err: 3
+            err: 3,
+            ..
         }
     ));
     assert!(matches!(

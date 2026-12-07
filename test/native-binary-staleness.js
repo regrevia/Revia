@@ -1,4 +1,9 @@
-import { binaryBuildState, newestBuildInput, recordBuildInputFingerprint } from './native-build-input.js'
+import {
+  beginBuildInputTransaction,
+  binaryBuildState,
+  newestBuildInput,
+  recordBuildInputFingerprint,
+} from './native-build-input.js'
 
 // The debug binaries under `native/target/debug/` are reused rather than always
 // rebuilt, so the suite has to decide whether the one on disk answers for the
@@ -45,5 +50,12 @@ export function isNativeBinaryStale(binaryPath, sourceRoot, options = {}) {
 // catches that class; the timestamp comparison remains for trees nothing
 // recorded.
 export function recordNativeBuildInputs(binaryPath, sourceRoot, options = {}) {
-  return recordBuildInputFingerprint(binaryPath, sourceRoot, options)
+  // Synthetic fixtures may begin and finalize an unchanged tree in one call.
+  // Real compiler drivers begin before invoking Cargo and finalize afterward.
+  const transaction = beginBuildInputTransaction(binaryPath, sourceRoot, options)
+  return recordBuildInputFingerprint(binaryPath, sourceRoot, {
+    ...options,
+    allowUnchangedBinary: true,
+    transaction,
+  })
 }

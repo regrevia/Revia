@@ -42,7 +42,7 @@ test('toolchain fails closed on header errors before parsing a body', () => {
   const cases = [
     ['// prelude\nre 0.1 compact\n' + body, 'missing-grammar-header'],
     ['\nre 0.1 compact\n' + body, 'missing-grammar-header'],
-    ['re 0.2 compact\n' + body, 'unsupported-language-version'],
+    ['re 0.3 compact\n' + body, 'unsupported-language-version'],
     ['re 0.1 canonical\n' + body, 'invalid-capability-line'],
   ]
 

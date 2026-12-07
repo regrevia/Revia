@@ -228,15 +228,41 @@ fn native_vm_rejects_invalid_bridge_outcomes_and_bridge_faults() {
         "native-vm-capability-outcome-invalid"
     );
 
-    let mut failed = OutcomeBridge {
-        outcome: CapabilityResponse::host_fault("stdout-unavailable"),
-    };
-    assert_eq!(
-        execute_bytecode(&graph, &bytes, &request, &mut failed, VmLimits::default(),)
-            .unwrap_err()
-            .code,
-        "native-vm-capability-failed"
-    );
+    for (outcome, kind, code) in [
+        (
+            CapabilityResponse::host_fault("native-host-return-type-mismatch"),
+            "host-fault",
+            "native-host-return-type-mismatch",
+        ),
+        (
+            CapabilityResponse::check_failure(
+                "native-host-bridge-declared-member-unknown:demo.echo@0.1.0.say",
+            ),
+            "check-failure",
+            "native-host-bridge-declared-member-unknown:demo.echo@0.1.0.say",
+        ),
+    ] {
+        let mut failed = OutcomeBridge { outcome };
+        let error = execute_bytecode(&graph, &bytes, &request, &mut failed, VmLimits::default())
+            .unwrap_err();
+        assert_eq!(error.code, "native-vm-capability-failed");
+        assert_eq!(error.failure_kind.as_deref(), Some(kind));
+        assert_eq!(error.failure_code.as_deref(), Some(code));
+    }
+
+    let mut invalid_request = request.clone();
+    invalid_request.artifact_digest =
+        "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".to_owned();
+    let error = execute_bytecode(
+        &graph,
+        &bytes,
+        &invalid_request,
+        &mut StdoutBridge::default(),
+        VmLimits::default(),
+    )
+    .unwrap_err();
+    assert_eq!(error.failure_kind, None);
+    assert_eq!(error.failure_code, None);
 }
 
 #[test]

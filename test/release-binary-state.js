@@ -109,6 +109,18 @@ export function releaseBinarySkipReason(result) {
   if (result.state === 'stale' && result.reason === 'source-equal') {
     return `${result.binary} carries the same timestamp as ${result.newer}, so it answers for source it was not built from`
   }
+  if (result.state === 'stale' && result.reason === 'binary-changed') {
+    return `${result.binary} does not match the binary digest in its build record; rebuild the replaced executable`
+  }
+  if (result.state === 'stale' && result.reason === 'build-watch-set-changed') {
+    return `${result.binary} has a build record for a different watched-input definition`
+  }
+  if (result.state === 'stale' && result.reason === 'build-input-unbound') {
+    return `${result.binary} has a legacy input record without its exact binary digest; rebuild with a pre-build transaction`
+  }
+  if (result.state === 'stale' && result.reason === 'build-input-record-invalid') {
+    return `${result.binary} has a malformed build-input record; rebuild it`
+  }
   if (result.state === 'stale' && result.reason === 'build-input-changed') {
     return `${result.binary} was built from different inputs than ${result.newer}, so it answers for source it was not built from`
   }

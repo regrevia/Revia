@@ -1,0 +1,9 @@
+{
+  "schema": "revia.result-binding-conformance@0.1.0",
+  "source": "test/fixtures/result-binding-echo.re",
+  "input": "in.txt",
+  "input_content": "hello-value\n",
+  "canonical": "test/fixtures/result-binding-echo-canonical.re",
+  "expected_stdout": "hello-value\n",
+  "expected_status": 0
+}

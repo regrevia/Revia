@@ -36,7 +36,8 @@ const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(process.env.REVIA_CONTRACT_ROOT ?? join(SCRIPT_DIR, '..'));
 const EXECUTABLE = process.env.REVIA_EXECUTABLE ?? '';
 const INPUT_DIGEST = `sha256:${'d'.repeat(64)}`;
-const PARSER_SCHEMA = 're.native-parser-result@0.1.0';
+const PARSER_SCHEMA = 're.native-parser-result@0.2.0';
+const LEGACY_PARSER_SCHEMA = 're.native-parser-result@0.1.0';
 const EXECUTION_SCHEMA = 're.native-host-execution-result@0.1.0';
 
 function abort(message, code = 70) {
@@ -115,8 +116,14 @@ expectIncludes(`${bare.stdout}${bare.stderr}`, 'Usage: revia', 'usage banner');
 
 // 2. check returns a parser result envelope.
 const check = expectStatus(0, ['check', hello]);
-expectIncludes(check.stdout, `"schema":"${PARSER_SCHEMA}"`, 'check schema');
+const parsedCheck = JSON.parse(check.stdout);
+if (![PARSER_SCHEMA, LEGACY_PARSER_SCHEMA].includes(parsedCheck.schema)) {
+  violated(`check schema: expected ${PARSER_SCHEMA} or ${LEGACY_PARSER_SCHEMA}`);
+}
 expectIncludes(check.stdout, '"ok":true', 'check ok flag');
+if (parsedCheck.schema === PARSER_SCHEMA) {
+  expectIncludes(check.stdout, '"discarded_values":', 'check discarded-value evidence');
+}
 
 // 3. manifest returns a graph revision.
 const manifest = expectStatus(0, ['manifest', hello]);

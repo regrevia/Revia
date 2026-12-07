@@ -1,3 +1,6 @@
+mod project_lock;
+
+use project_lock::check as project_check;
 use std::{
     collections::{BTreeMap, BTreeSet},
     env, fs,
@@ -83,6 +86,11 @@ use revia_core::{
         CAPABILITY_POLICY_MISSING, CapabilityPolicy, DeclaredCapabilityHost,
         referenced_declared_references,
     },
+    definition_identity::{
+        DEFINITION_CATALOG_SCHEMA, DEFINITION_RESOLUTION_SCHEMA, builtin_definition_registry,
+        definition_catalog, definition_function_json, definition_locations,
+        parse_definition_registry, resolve_definition_by_digest,
+    },
     diagnostic::Diagnostic,
     digest::sha256_hex,
     experiment_kit::{build_experiment_kit, serialize_experiment_kit},
@@ -96,9 +104,10 @@ use revia_core::{
     },
     graph::{
         DeclaredSchema, check_graph, check_graph_with_declared_schemas, graph_revision,
-        load_canonical_graph, parse_compact_graph, review_manifest, serialize_canonical_graph,
+        load_canonical_graph, load_canonical_graph_with_declarations, parse_compact_graph,
+        review_manifest, serialize_canonical_graph,
     },
-    host_schema_registry::parse_registry,
+    host_schema_registry::{parse_effect_registry, parse_registry},
     lexer::{Token, TokenKind},
     minimal_std::{HostBackedBridge, SystemHost},
     multi_module::{execute_native_multi_module_gate, serialize_native_multi_module_gate_report},
@@ -111,8 +120,9 @@ use revia_core::{
     project::{
         NativeExport, NativeInterface, NativeModule, NativePackage, NativeProjectModule,
         ProjectLoadError, build_project, load_project_directory,
-        load_project_directory_with_diagnostics, parse_json, serialize_build_manifest,
-        serialize_project_graph, serialize_project_manifest, validate_enterprise_project_scale,
+        load_project_directory_with_diagnostics, parse_json, reseal_project_directory,
+        serialize_build_manifest, serialize_project_graph, serialize_project_manifest,
+        validate_enterprise_project_scale,
     },
     project_receipt::{build_project_run_receipt, serialize_project_run_receipt},
     project_runtime::{
@@ -172,6 +182,7 @@ use revia_core::{
 };
 
 const CHECK_SCHEMA: &str = "re.native-parser-result@0.1.0";
+const CHECK_GUIDANCE_SCHEMA: &str = "re.native-parser-result@0.2.0";
 const GRAPH_CHECK_SCHEMA: &str = "re.native-graph-result@0.1.0";
 const LEX_SCHEMA: &str = "re.native-lexer-result@0.1.0";
 const PROJECT_BENCHMARK_SCHEMA: &str = "re.native-project-benchmark@0.1.0";
@@ -192,6 +203,7 @@ const DEVELOPER_GATE_SCHEMA: &str = "re.native-developer-gate@0.1.0";
 const TOOLCHAIN_GATE_SCHEMA: &str = "re.native-toolchain-gate@0.1.0";
 const HOST_RESULT_SCHEMA: &str = "re.native-host-execution-result@0.1.0";
 const HOST_RESULT_SCHEMA_VALUED: &str = "re.native-host-execution-result@0.2.0";
+const HOST_RESULT_SCHEMA_FAILURE_DETAILS: &str = "re.native-host-execution-result@0.3.0";
 static TEMP_WORKSPACE_COUNTER: AtomicU64 = AtomicU64::new(0);
 const CLI_HELP: &str = r#"revia native 1.0.0-rc.2.2.1
 
@@ -199,15 +211,17 @@ Usage:
   revia <command> [arguments]
 
 Commands:
-  check <file>
+  check [--schema-registry <registry>] <file>
   lex <file>
   digest <file>
   canonical <file>
   graph-check [--schema-registry <registry>] <file>
   manifest <file>
+  definition [--schema-registry <registry>] <file>
+  definition-resolve [--schema-registry <registry>] --digest <sha256> <file>
   translate <file>
   compile [--schema-registry <registry>] <source> <artifact>
-  execute [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] <source> <input-digest>
+  execute [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] [--failure-details] <source> <input-digest>
   runtime-package <source> <bundle>
   runtime-verify <bundle>
   runtime-authority-pin <bundle> <input-digest> <pin>
@@ -231,10 +245,12 @@ Commands:
   replay-fault-corpus <corpus> <output>
   replay-fault-corpus-gate <corpus> <evidence>
   verify [--schema-registry <registry>] <graph> <artifact>
-  run [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] <graph> <artifact> <input-digest>
+  run [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] [--failure-details] <graph> <artifact> <input-digest>
   project-init <directory>
-  project-check <project>
-  project-surface-check <project>
+  project-reseal [--receipt] <project>
+  project-lock [--schema-registry <registry>] <project>
+  project-check [--require-lock] [--schema-registry <registry>] <project>
+  project-surface-check [--schema-registry <registry>] <project>
   project-test <project>
   project-scale <project>
   project-build <project> <cache> <build> <profile-digest> <toolchain-digest>
@@ -282,11 +298,25 @@ fn main() {
     if print_values {
         arguments.retain(|argument| argument != "--print-values");
     }
+    let failure_details = arguments
+        .first()
+        .is_some_and(|command| command == "execute" || command == "run")
+        && arguments
+            .iter()
+            .any(|argument| argument == "--failure-details");
+    if failure_details {
+        arguments.retain(|argument| argument != "--failure-details");
+    }
     let result = match arguments.as_slice() {
         [command] if command == "--help" || command == "help" => cli_help(),
         [command, topic] if command == "help" => command_help(topic),
         [command, flag] if flag == "--help" => command_help(command),
-        [command, path] if command == "check" => check(path),
+        [command, flag, registry_path, path]
+            if command == "check" && flag == "--schema-registry" =>
+        {
+            check(path, Some(registry_path))
+        }
+        [command, path] if command == "check" => check(path, None),
         [command, path] if command == "lex" => lex(path),
         [command, path] if command == "digest" => digest(path),
         [command, path] if command == "canonical" => canonical(path),
@@ -295,6 +325,43 @@ fn main() {
             if command == "graph-check" && flag == "--schema-registry" =>
         {
             graph_check(path, Some(registry_path))
+        }
+        [command, flag, registry_path, path]
+            if command == "definition" && flag == "--schema-registry" =>
+        {
+            definition_command(path, Some(registry_path), None)
+        }
+        [command, path] if command == "definition" => definition_command(path, None, None),
+        [command, digest_flag, digest, path]
+            if command == "definition-resolve" && digest_flag == "--digest" =>
+        {
+            definition_command(path, None, Some(digest))
+        }
+        [
+            command,
+            registry_flag,
+            registry_path,
+            digest_flag,
+            digest,
+            path,
+        ] if command == "definition-resolve"
+            && registry_flag == "--schema-registry"
+            && digest_flag == "--digest" =>
+        {
+            definition_command(path, Some(registry_path), Some(digest))
+        }
+        [
+            command,
+            digest_flag,
+            digest,
+            registry_flag,
+            registry_path,
+            path,
+        ] if command == "definition-resolve"
+            && digest_flag == "--digest"
+            && registry_flag == "--schema-registry" =>
+        {
+            definition_command(path, Some(registry_path), Some(digest))
         }
         [command, path] if command == "manifest" => manifest(path),
         [command, path] if command == "translate" => translate(path),
@@ -324,6 +391,7 @@ fn main() {
                 Some(registry_path),
                 Some(policy_path),
                 print_values,
+                failure_details,
             )
         }
         [command, flag, registry_path, source_path, input_digest]
@@ -335,6 +403,7 @@ fn main() {
                 Some(registry_path),
                 None,
                 print_values,
+                failure_details,
             )
         }
         [command, flag, policy_path, source_path, input_digest]
@@ -346,11 +415,17 @@ fn main() {
                 None,
                 Some(policy_path),
                 print_values,
+                failure_details,
             )
         }
-        [command, source_path, input_digest] if command == "execute" => {
-            execute(source_path, input_digest, None, None, print_values)
-        }
+        [command, source_path, input_digest] if command == "execute" => execute(
+            source_path,
+            input_digest,
+            None,
+            None,
+            print_values,
+            failure_details,
+        ),
         [command, source_path, bundle_path] if command == "runtime-package" => {
             runtime_package(source_path, bundle_path)
         }
@@ -501,6 +576,7 @@ fn main() {
                 Some(registry_path),
                 Some(policy_path),
                 print_values,
+                failure_details,
             )
         }
         [
@@ -517,6 +593,7 @@ fn main() {
             Some(registry_path),
             None,
             print_values,
+            failure_details,
         ),
         [
             command,
@@ -532,6 +609,7 @@ fn main() {
             None,
             Some(policy_path),
             print_values,
+            failure_details,
         ),
         [command, graph_path, artifact_path, input_digest] if command == "run" => run(
             graph_path,
@@ -540,10 +618,54 @@ fn main() {
             None,
             None,
             print_values,
+            failure_details,
         ),
-        [command, project_path] if command == "project-check" => project_check(project_path),
+        [command, flag, project_path] if command == "project-reseal" && flag == "--receipt" => {
+            project_reseal(project_path, true)
+        }
+        [command, project_path] if command == "project-reseal" => {
+            project_reseal(project_path, false)
+        }
+        [command, flag, registry_path, project_path]
+            if command == "project-lock" && flag == "--schema-registry" =>
+        {
+            project_lock::create(project_path, Some(registry_path))
+        }
+        [command, project_path] if command == "project-lock" => {
+            project_lock::create(project_path, None)
+        }
+        [command, flag, registry_path, require_flag, project_path]
+            if command == "project-check"
+                && flag == "--schema-registry"
+                && require_flag == "--require-lock" =>
+        {
+            project_check(project_path, Some(registry_path), true)
+        }
+        [command, require_flag, flag, registry_path, project_path]
+            if command == "project-check"
+                && require_flag == "--require-lock"
+                && flag == "--schema-registry" =>
+        {
+            project_check(project_path, Some(registry_path), true)
+        }
+        [command, flag, registry_path, project_path]
+            if command == "project-check" && flag == "--schema-registry" =>
+        {
+            project_check(project_path, Some(registry_path), true)
+        }
+        [command, flag, project_path] if command == "project-check" && flag == "--require-lock" => {
+            project_check(project_path, None, true)
+        }
+        [command, project_path] if command == "project-check" => {
+            project_check(project_path, None, false)
+        }
+        [command, flag, registry_path, project_path]
+            if command == "project-surface-check" && flag == "--schema-registry" =>
+        {
+            project_surface_check(project_path, Some(registry_path))
+        }
         [command, project_path] if command == "project-surface-check" => {
-            project_surface_check(project_path)
+            project_surface_check(project_path, None)
         }
         [command, project_path] if command == "project-init" && project_path.starts_with('-') => {
             eprintln!("Usage: revia project-init <directory>");
@@ -900,7 +1022,7 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "Usage: revia <check|lex|digest|canonical|manifest|translate> <file> | compile [--schema-registry <registry>] <source> <artifact> | execute [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] <source> <input-digest> | runtime-package <source> <bundle> | runtime-verify <bundle> | runtime-authority-pin <bundle> <input-digest> <pin> | runtime-receipt-verify <pin> <receipt> <result> <stdout> | project-run-verify <run> | runtime-run [--print-values] <bundle> <input-digest> <sandbox> | capability-comparison <catalog> <output> | capability-project-comparison <catalog> <project> <cache> <build> <profile-digest> <toolchain-digest> <output> | conformance-run <source> <input-digest> <transcript> | cross-language-matrix <source> <input-digest> <transcript> <node-result> <output> | replay-catalog <catalog> <output> | comparison-catalog <catalog> <project> <output> | experiment-kit <catalog> <project> <output> | replay-fault-catalog <catalog> <output> | replay-fault-corpus <corpus> <output> | replay-fault-corpus-gate <corpus> <evidence> | verify [--schema-registry <registry>] <graph> <artifact> | run [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] <graph> <artifact> <input-digest> | project-init <directory> | project-check <project> | project-test <project> | project-scale <project> | project-execute-plan <project> <plan> <profile-digest> <toolchain-digest> <input-digest> | project-execute-plan-direct <project> <plan> <profile-digest> <toolchain-digest> <input-digest> | project-execute-plan-cached <project> <plan> <execution-cache> <profile-digest> <toolchain-digest> <input-digest> | project-execute <project> <module> <profile-digest> <toolchain-digest> <input-digest> | project-benchmark <project> <module> <profile-digest> <toolchain-digest> <input-digest> <report> | project-translate <project> <cache> <build> <profile-digest> <toolchain-digest> <module> | project-run [--project-receipt <receipt>] [--print-values] <project> <cache> <build> <profile-digest> <toolchain-digest> <module> <input-digest> | project-run-sandbox <project> <cache> <build> <profile-digest> <toolchain-digest> <module> <input-digest> <sandbox> | project-build <project> <cache> <build> <profile-digest> <toolchain-digest> | server-smoke | project-server-smoke <project> <module> <profile-digest> <toolchain-digest> <input-digest> | release-package <binary> <candidate> <target> <source-digest> <toolchain-digest> | release-verify <candidate> <target> <source-digest> <toolchain-digest> | release-install <candidate> <target> <source-digest> <toolchain-digest> | release-rollback <install> <target> <source-digest> <toolchain-digest> | release-matrix <target> <output> | node-free-gate <source> <project> <module> <report> | developer-gate <project> <module> <input-digest> <report> | toolchain-gate <source> <project> <module> <input-digest> <report> | release-evidence-gate <source> <project> <module> <fault-corpus> <evidence>"
+                "Usage: revia <check|lex|digest|canonical|manifest|translate> <file> | compile [--schema-registry <registry>] <source> <artifact> | execute [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] [--failure-details] <source> <input-digest> | runtime-package <source> <bundle> | runtime-verify <bundle> | runtime-authority-pin <bundle> <input-digest> <pin> | runtime-receipt-verify <pin> <receipt> <result> <stdout> | project-run-verify <run> | runtime-run [--print-values] <bundle> <input-digest> <sandbox> | capability-comparison <catalog> <output> | capability-project-comparison <catalog> <project> <cache> <build> <profile-digest> <toolchain-digest> <output> | conformance-run <source> <input-digest> <transcript> | cross-language-matrix <source> <input-digest> <transcript> <node-result> <output> | replay-catalog <catalog> <output> | comparison-catalog <catalog> <project> <output> | experiment-kit <catalog> <project> <output> | replay-fault-catalog <catalog> <output> | replay-fault-corpus <corpus> <output> | replay-fault-corpus-gate <corpus> <evidence> | verify [--schema-registry <registry>] <graph> <artifact> | run [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] [--failure-details] <graph> <artifact> <input-digest> | project-init <directory> | project-reseal [--receipt] <project> | project-lock [--schema-registry <registry>] <project> | project-check [--require-lock] [--schema-registry <registry>] <project> | project-test <project> | project-scale <project> | project-execute-plan <project> <plan> <profile-digest> <toolchain-digest> <input-digest> | project-execute-plan-direct <project> <plan> <profile-digest> <toolchain-digest> <input-digest> | project-execute-plan-cached <project> <plan> <execution-cache> <profile-digest> <toolchain-digest> <input-digest> | project-execute <project> <module> <profile-digest> <toolchain-digest> <input-digest> | project-benchmark <project> <module> <profile-digest> <toolchain-digest> <input-digest> <report> | project-translate <project> <cache> <build> <profile-digest> <toolchain-digest> <module> | project-run [--project-receipt <receipt>] [--print-values] <project> <cache> <build> <profile-digest> <toolchain-digest> <module> <input-digest> | project-run-sandbox <project> <cache> <build> <profile-digest> <toolchain-digest> <module> <input-digest> <sandbox> | project-build <project> <cache> <build> <profile-digest> <toolchain-digest> | server-smoke | project-server-smoke <project> <module> <profile-digest> <toolchain-digest> <input-digest> | release-package <binary> <candidate> <target> <source-digest> <toolchain-digest> | release-verify <candidate> <target> <source-digest> <toolchain-digest> | release-install <candidate> <target> <source-digest> <toolchain-digest> | release-rollback <install> <target> <source-digest> <toolchain-digest> | release-matrix <target> <output> | node-free-gate <source> <project> <module> <report> | developer-gate <project> <module> <input-digest> <report> | toolchain-gate <source> <project> <module> <input-digest> <report> | release-evidence-gate <source> <project> <module> <fault-corpus> <evidence>"
             );
             Err(64)
         }
@@ -918,7 +1040,7 @@ fn cli_help() -> Result<(), i32> {
 fn command_help(command: &str) -> Result<(), i32> {
     let usage = match command {
         "check" => {
-            "revia check <file>\n  Validate a source file and emit the native parser result.\n  Unreadable file: exit 66. Invalid source or contract: exit 65.\n"
+            "revia check [--schema-registry <registry>] <file>\n  Validate a source file and emit the native parser result with discarded-value evidence.\n  The optional registry supplies declared return types for that evidence.\n  Unreadable file: exit 66. Invalid source or contract: exit 65.\n"
         }
         "lex" => "revia lex <file>\n  Tokenize a source file.\n",
         "digest" => "revia digest <file>\n  Print the source digest.\n",
@@ -927,12 +1049,18 @@ fn command_help(command: &str) -> Result<(), i32> {
             "revia graph-check [--schema-registry <registry>] <file>\n  Check a graph, optionally admitting host schemas declared by a registry artifact.\n  Unreadable file: exit 66. Invalid source, graph or registry: exit 65.\n"
         }
         "manifest" => "revia manifest <file>\n  Print the checked graph manifest.\n",
+        "definition" => {
+            "revia definition [--schema-registry <registry>] <file>\n  Print name-free definition identities for a checked re 0.1 graph.\n"
+        }
+        "definition-resolve" => {
+            "revia definition-resolve [--schema-registry <registry>] --digest <sha256> <file>\n  Resolve every checked function with the requested definition digest.\n"
+        }
         "translate" => "revia translate <file>\n  Translate a checked graph.\n",
         "compile" => {
             "revia compile [--schema-registry <registry>] <source> <artifact>\n  Write a verified native artifact.\n"
         }
         "execute" => {
-            "revia execute [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] <source> <input-digest>\n  Check, translate, and execute one source file.\n  --print-values adds, for each invocation, the typed value it returned; the array has the same order and length as `invocations`.\n  --capability-policy admits declared host members only; built-in capabilities (process.*, fs.*, clock.*) are bounded by the host sandbox instead.\n"
+            "revia execute [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] [--failure-details] <source> <input-digest>\n  Check, translate, and execute one source file.\n  --print-values adds, for each invocation, the typed value it returned; the array has the same order and length as `invocations`.\n  --failure-details adds the precise bridge kind and code to a capability-failure result.\n  --capability-policy admits declared host members only; built-in capabilities (process.*, fs.*, clock.*) are bounded by the host sandbox instead.\n"
         }
         "runtime-package" => {
             "revia runtime-package <source> <bundle>\n  Package a verified graph and artifact into a movable native runtime bundle.\n"
@@ -1001,16 +1129,22 @@ fn command_help(command: &str) -> Result<(), i32> {
             "revia verify [--schema-registry <registry>] <graph> <artifact>\n  Verify a graph-bound artifact.\n"
         }
         "run" => {
-            "revia run [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] <graph> <artifact> <input-digest>\n  Execute a verified artifact; --print-values reports capability values.\n  --capability-policy admits declared host members only; built-in capabilities (process.*, fs.*, clock.*) are bounded by the host sandbox instead.\n"
+            "revia run [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] [--failure-details] <graph> <artifact> <input-digest>\n  Execute a verified artifact; --print-values reports capability values.\n  --failure-details adds the precise bridge kind and code to a capability-failure result.\n  --capability-policy admits declared host members only; built-in capabilities (process.*, fs.*, clock.*) are bounded by the host sandbox instead.\n"
+        }
+        "project-lock" => {
+            "revia project-lock [--schema-registry <registry>] <project>\n  Write a lock for this executable and the optional registry bytes.\n"
+        }
+        "project-check" => {
+            "revia project-check [--require-lock] [--schema-registry <registry>] <project>\n  Check the project graph and any toolchain lock. --require-lock refuses a missing lock; --schema-registry requires and pins the registry bytes.\n"
+        }
+        "project-reseal" => {
+            "revia project-reseal [--receipt] <project>\n  Recompute both source-owned module digests and atomically replace the manifest.\n  Interface and dependency declarations and other project metadata are preserved. Does not translate or execute the project.\n"
         }
         "project-init" => {
             "revia project-init <directory>\n  Create a deterministic starter project.\n"
         }
-        "project-check" => {
-            "revia project-check <project>\n  Check a project manifest and module graph.\n"
-        }
         "project-surface-check" => {
-            "revia project-surface-check <project>\n  Check re 1.0 module-surface authority without translation.\n"
+            "revia project-surface-check [--schema-registry <registry>] <project>\n  Check re 1.0 module-surface authority without translation. The optional registry supplies declared effect footprints.\n"
         }
         "project-test" => {
             "revia project-test <project>\n  Translate each project module in dependency order.\n"
@@ -1218,6 +1352,7 @@ fn execute(
     registry_path: Option<&str>,
     policy_path: Option<&str>,
     print_values: bool,
+    failure_details: bool,
 ) -> Result<(), i32> {
     let declared = read_declarations(registry_path)?;
     let graph = read_graph_with_declarations(source_path, &declared)?;
@@ -1251,7 +1386,7 @@ fn execute(
         &declared,
     )
     .map_err(|error| {
-        print_host_executor_error(&error.code);
+        print_host_executor_failure(&error, failure_details);
         65
     })?;
     let values = print_values.then_some(execution.invocation_values.as_slice());
@@ -6710,6 +6845,127 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), ()> {
     Ok(())
 }
 
+/// Replace an existing file on one filesystem without removing it first.
+/// Unix rename replaces directly; Windows needs its replacement-enabled API.
+fn replace_atomic(path: &Path, bytes: &[u8]) -> Result<(), ()> {
+    let temporary = path.with_extension(format!("{}.tmp", process::id()));
+    let original_permissions = match fs::metadata(path) {
+        Ok(metadata) => Some(metadata.permissions()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => return Err(()),
+    };
+    let mut created = false;
+    let staged = (|| {
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)
+            .map_err(|_| ())?;
+        created = true;
+        file.write_all(bytes).map_err(|_| ())?;
+        file.sync_all().map_err(|_| ())?;
+        drop(file);
+        // Renaming a fresh staging file must not broaden the original mode.
+        if let Some(permissions) = original_permissions.as_ref() {
+            fs::set_permissions(&temporary, permissions.clone()).map_err(|_| ())?;
+        }
+        Ok::<(), ()>(())
+    })();
+    if staged.is_err() {
+        if created {
+            fs::remove_file(&temporary).ok();
+        }
+        return Err(());
+    }
+    #[cfg(not(target_os = "windows"))]
+    let replaced = fs::rename(&temporary, path).is_ok();
+    #[cfg(target_os = "windows")]
+    let replaced = if original_permissions.is_some() {
+        replace_windows(&temporary, path)
+    } else {
+        fs::rename(&temporary, path).is_ok()
+    };
+    if !replaced {
+        fs::remove_file(&temporary).ok();
+        return Err(());
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn replace_windows(source: &Path, destination: &Path) -> bool {
+    use std::os::windows::ffi::OsStrExt;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn ReplaceFileW(
+            replaced: *const u16,
+            replacement: *const u16,
+            backup: *const u16,
+            flags: u32,
+            exclude: *mut std::ffi::c_void,
+            reserved: *mut std::ffi::c_void,
+        ) -> i32;
+    }
+    const REPLACEFILE_WRITE_THROUGH: u32 = 0x1;
+    let backup = destination.with_extension(format!(
+        "{}.{}.backup",
+        std::process::id(),
+        TEMP_WORKSPACE_COUNTER.fetch_add(1, Ordering::Relaxed)
+    ));
+    // ReplaceFileW creates the backup; never let it overwrite an unrelated file.
+    if fs::symlink_metadata(&backup).is_ok() {
+        return false;
+    }
+    let backup_wide = backup
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect::<Vec<_>>();
+    let source_wide = source
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect::<Vec<_>>();
+    let destination_wide = destination
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect::<Vec<_>>();
+    // SAFETY: all UTF-16 buffers are NUL-terminated and remain alive for the
+    // call. The named backup retains the original for the failure paths whose
+    // OS contract may move it away from the destination.
+    let replaced = unsafe {
+        ReplaceFileW(
+            destination_wide.as_ptr(),
+            source_wide.as_ptr(),
+            backup_wide.as_ptr(),
+            REPLACEFILE_WRITE_THROUGH,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        ) != 0
+    };
+    if replaced {
+        fs::remove_file(backup).ok();
+    } else {
+        restore_replaced_file(destination, &backup);
+    }
+    replaced
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn restore_replaced_file(destination: &Path, backup: &Path) {
+    // A backup is authoritative recovery data, not a temporary file to delete
+    // blindly. Restore it if the destination vanished; retain it if that rename
+    // fails so the original bytes still have a recovery path.
+    if fs::symlink_metadata(destination).is_err() && fs::symlink_metadata(backup).is_ok() {
+        fs::rename(backup, destination).ok();
+    }
+    if fs::symlink_metadata(destination).is_ok() {
+        fs::remove_file(backup).ok();
+    }
+}
+
 fn write_authority_receipt_atomic(path: &Path, bytes: &[u8]) -> Result<(), ()> {
     let parent = path.parent().ok_or(())?;
     fs::create_dir_all(parent).map_err(|_| ())?;
@@ -6882,9 +7138,10 @@ impl HttpHandler for ProjectRunHandler {
     }
 }
 
-fn check(path: &str) -> Result<(), i32> {
+fn check(path: &str, registry_path: Option<&str>) -> Result<(), i32> {
+    let declared = read_declarations(registry_path)?;
     let (source, file) = read_source(path)?;
-    if source.starts_with("re 0.1 canonical\n") {
+    if source.starts_with("re 0.1 canonical\n") || source.starts_with("re 0.2 canonical\n") {
         let graph = load_canonical_graph(&source).map_err(|error| {
             print_graph_error(&error);
             65
@@ -6894,10 +7151,17 @@ fn check(path: &str) -> Result<(), i32> {
             .iter()
             .map(|function| function.statements.len())
             .sum::<usize>();
+        let discarded =
+            revia_core::check_guidance::canonical_discarded_values(&source, &graph, &declared)
+                .iter()
+                .map(|value| value.to_json())
+                .collect::<Vec<_>>()
+                .join(",");
         println!(
-            "{{\"capability_count\":{},\"ok\":true,\"schema\":{},\"statement_count\":{},\"token_count\":0,\"unit\":{}}}",
+            "{{\"capability_count\":{},\"discarded_values\":[{}],\"ok\":true,\"schema\":{},\"statement_count\":{},\"token_count\":0,\"unit\":{}}}",
             graph.capabilities.len(),
-            quote(CHECK_SCHEMA),
+            discarded,
+            quote(CHECK_GUIDANCE_SCHEMA),
             statement_count,
             quote(&graph.unit),
         );
@@ -6905,10 +7169,17 @@ fn check(path: &str) -> Result<(), i32> {
     }
     match parse_source(&source, &file) {
         Ok(program) => {
+            let discarded =
+                revia_core::check_guidance::compact_discarded_values(&program, &declared)
+                    .iter()
+                    .map(|value| value.to_json())
+                    .collect::<Vec<_>>()
+                    .join(",");
             println!(
-                "{{\"capability_count\":{},\"ok\":true,\"schema\":{},\"statement_count\":{},\"token_count\":{},\"unit\":{}}}",
+                "{{\"capability_count\":{},\"discarded_values\":[{}],\"ok\":true,\"schema\":{},\"statement_count\":{},\"token_count\":{},\"unit\":{}}}",
                 program.capabilities.len(),
-                quote(CHECK_SCHEMA),
+                discarded,
+                quote(CHECK_GUIDANCE_SCHEMA),
                 program.statement_count,
                 program.tokens.len(),
                 quote(&program.unit),
@@ -6961,7 +7232,9 @@ fn canonical(path: &str) -> Result<(), i32> {
         print_source_graph_error(&diagnostic);
         65
     })?;
-    let graph = if source.text.starts_with("re 0.1 canonical\n") {
+    let graph = if source.text.starts_with("re 0.1 canonical\n")
+        || source.text.starts_with("re 0.2 canonical\n")
+    {
         load_canonical_graph(&source.text)
     } else {
         parse_compact_graph(&source.text, path).and_then(check_graph)
@@ -6985,7 +7258,9 @@ fn graph_check(path: &str, registry_path: Option<&str>) -> Result<(), i32> {
         print_source_graph_error(&diagnostic);
         65
     })?;
-    let graph = if source.text.starts_with("re 0.1 canonical\n") {
+    let graph = if source.text.starts_with("re 0.1 canonical\n")
+        || source.text.starts_with("re 0.2 canonical\n")
+    {
         load_canonical_graph(&source.text)
     } else {
         parse_compact_graph(&source.text, path)
@@ -7012,6 +7287,232 @@ fn graph_check(path: &str, registry_path: Option<&str>) -> Result<(), i32> {
         quote(&graph.unit),
     );
     Ok(())
+}
+
+fn definition_command(
+    path: &str,
+    registry_path: Option<&str>,
+    wanted: Option<&str>,
+) -> Result<(), i32> {
+    let result_schema = if wanted.is_some() {
+        DEFINITION_RESOLUTION_SCHEMA
+    } else {
+        DEFINITION_CATALOG_SCHEMA
+    };
+    let bytes = fs::read(path)
+        .map_err(|error| definition_input_error(result_schema, wanted, path, error.kind()))?;
+    let source = SourceText::from_bytes(&bytes, path)
+        .map_err(|diagnostic| definition_decode_error(result_schema, wanted, diagnostic))?
+        .text;
+    let mut registry = builtin_definition_registry()
+        .map_err(|error| definition_check_error(path, &error.code, error.actual.as_deref()))?;
+    let declared = match registry_path {
+        Some(registry_path) => {
+            let registry_source = fs::read_to_string(registry_path).map_err(|error| {
+                definition_input_error(result_schema, wanted, registry_path, error.kind())
+            })?;
+            let declared = parse_registry(&registry_source).map_err(|error| {
+                definition_check_error(registry_path, &error.code, error.actual.as_deref())
+            })?;
+            let definitions = parse_definition_registry(&registry_source).map_err(|error| {
+                definition_check_error(registry_path, &error.code, error.actual.as_deref())
+            })?;
+            registry.extend(definitions);
+            declared
+        }
+        None => Vec::new(),
+    };
+    let graph =
+        if source.starts_with("re 0.1 canonical\n") || source.starts_with("re 0.2 canonical\n") {
+            load_canonical_graph_with_declarations(&source, &declared)
+        } else {
+            parse_compact_graph(&source, path)
+                .and_then(|graph| check_graph_with_declared_schemas(graph, &declared))
+        }
+        .map_err(|error| definition_check_error(path, &error.code, error.actual.as_deref()))?;
+    let locations = definition_locations(&source, path, &graph)
+        .map_err(|error| definition_check_error(path, &error.code, error.actual.as_deref()))?;
+
+    if let Some(wanted) = wanted {
+        let resolved = match resolve_definition_by_digest(&graph, wanted, &registry) {
+            Ok(resolved) => resolved,
+            Err(error)
+                if matches!(
+                    error.code.as_str(),
+                    "invalid-definition-digest" | "definition-not-found"
+                ) =>
+            {
+                let diagnostic = JsonValue::Object(vec![
+                    ("code".to_owned(), JsonValue::String(error.code.clone())),
+                    ("digest".to_owned(), JsonValue::String(wanted.to_owned())),
+                ]);
+                return definition_print(JsonValue::Object(vec![
+                    ("definitions".to_owned(), JsonValue::Array(Vec::new())),
+                    ("diagnostics".to_owned(), JsonValue::Array(vec![diagnostic])),
+                    ("digest".to_owned(), JsonValue::String(wanted.to_owned())),
+                    ("ok".to_owned(), JsonValue::Bool(false)),
+                    (
+                        "schema".to_owned(),
+                        JsonValue::String(DEFINITION_RESOLUTION_SCHEMA.to_owned()),
+                    ),
+                ]));
+            }
+            Err(error) => {
+                return Err(definition_check_error(
+                    path,
+                    &error.code,
+                    error.actual.as_deref(),
+                ));
+            }
+        };
+        let definitions = resolved
+            .iter()
+            .map(|definition| {
+                Ok(JsonValue::Object(vec![
+                    (
+                        "name".to_owned(),
+                        JsonValue::String(definition.name.to_owned()),
+                    ),
+                    (
+                        "function".to_owned(),
+                        definition_function_json(definition.function, &registry, Some(&locations))?,
+                    ),
+                    (
+                        "digest".to_owned(),
+                        JsonValue::String(definition.digest.clone()),
+                    ),
+                ]))
+            })
+            .collect::<Result<Vec<_>, revia_core::graph::GraphError>>()
+            .map_err(|error| definition_check_error(path, &error.code, error.actual.as_deref()))?;
+        return definition_print(JsonValue::Object(vec![
+            ("definitions".to_owned(), JsonValue::Array(definitions)),
+            ("diagnostics".to_owned(), JsonValue::Array(Vec::new())),
+            ("digest".to_owned(), JsonValue::String(wanted.to_owned())),
+            ("ok".to_owned(), JsonValue::Bool(true)),
+            (
+                "schema".to_owned(),
+                JsonValue::String(DEFINITION_RESOLUTION_SCHEMA.to_owned()),
+            ),
+        ]));
+    }
+
+    let identities = definition_catalog(&graph, &registry)
+        .map_err(|error| definition_check_error(path, &error.code, error.actual.as_deref()))?;
+    let definitions = identities
+        .into_iter()
+        .map(|identity| {
+            JsonValue::Object(vec![
+                ("name".to_owned(), JsonValue::String(identity.name)),
+                ("digest".to_owned(), JsonValue::String(identity.digest)),
+            ])
+        })
+        .collect();
+    definition_print(JsonValue::Object(vec![
+        ("definitions".to_owned(), JsonValue::Array(definitions)),
+        ("ok".to_owned(), JsonValue::Bool(true)),
+        (
+            "schema".to_owned(),
+            JsonValue::String(DEFINITION_CATALOG_SCHEMA.to_owned()),
+        ),
+    ]))
+}
+
+fn definition_decode_error(schema: &str, wanted: Option<&str>, diagnostic: Diagnostic) -> i32 {
+    let diagnostic = JsonValue::Object(vec![
+        (
+            "byte_offset".to_owned(),
+            JsonValue::Number(diagnostic.byte_start.unwrap_or(0).to_string()),
+        ),
+        ("code".to_owned(), JsonValue::String(diagnostic.code)),
+        (
+            "column".to_owned(),
+            JsonValue::Number(diagnostic.column.to_string()),
+        ),
+        ("file".to_owned(), JsonValue::String(diagnostic.file)),
+        (
+            "line".to_owned(),
+            JsonValue::Number(diagnostic.line.to_string()),
+        ),
+    ]);
+    let mut fields = vec![
+        ("definitions".to_owned(), JsonValue::Array(Vec::new())),
+        ("diagnostics".to_owned(), JsonValue::Array(vec![diagnostic])),
+    ];
+    if let Some(wanted) = wanted {
+        fields.push(("digest".to_owned(), JsonValue::String(wanted.to_owned())));
+    }
+    fields.push(("ok".to_owned(), JsonValue::Bool(false)));
+    fields.push(("schema".to_owned(), JsonValue::String(schema.to_owned())));
+    let _ = definition_print(JsonValue::Object(fields));
+    65
+}
+
+fn definition_input_error(
+    schema: &str,
+    wanted: Option<&str>,
+    path: &str,
+    kind: std::io::ErrorKind,
+) -> i32 {
+    let diagnostic = JsonValue::Object(vec![
+        (
+            "code".to_owned(),
+            JsonValue::String("input-file-unreadable".to_owned()),
+        ),
+        ("file".to_owned(), JsonValue::String(path.to_owned())),
+        ("reason".to_owned(), JsonValue::String(format!("{kind:?}"))),
+    ]);
+    let mut fields = vec![
+        ("definitions".to_owned(), JsonValue::Array(Vec::new())),
+        ("diagnostics".to_owned(), JsonValue::Array(vec![diagnostic])),
+    ];
+    if let Some(wanted) = wanted {
+        fields.push(("digest".to_owned(), JsonValue::String(wanted.to_owned())));
+    }
+    fields.push(("ok".to_owned(), JsonValue::Bool(false)));
+    fields.push(("schema".to_owned(), JsonValue::String(schema.to_owned())));
+    let _ = definition_print(JsonValue::Object(fields));
+    65
+}
+
+fn definition_check_error(path: &str, code: &str, actual: Option<&str>) -> i32 {
+    let code = if code == "unknown-schema-reference" {
+        "missing-schema-revision"
+    } else {
+        code
+    };
+    let mut diagnostic = vec![("code".to_owned(), JsonValue::String(code.to_owned()))];
+    if let Some(actual) = actual {
+        diagnostic.push(("actual".to_owned(), JsonValue::String(actual.to_owned())));
+    }
+    let _ = definition_print(JsonValue::Object(vec![
+        (
+            "diagnostics".to_owned(),
+            JsonValue::Array(vec![JsonValue::Object(diagnostic)]),
+        ),
+        ("file".to_owned(), JsonValue::String(path.to_owned())),
+        ("ok".to_owned(), JsonValue::Bool(false)),
+        (
+            "schema".to_owned(),
+            JsonValue::String("re.check-result@0.1.0".to_owned()),
+        ),
+    ]));
+    65
+}
+
+fn definition_print(value: JsonValue) -> Result<(), i32> {
+    println!("{}", canonicalize(&value));
+    let JsonValue::Object(fields) = &value else {
+        return Err(65);
+    };
+    if fields
+        .iter()
+        .any(|(key, value)| key == "ok" && value == &JsonValue::Bool(false))
+    {
+        Err(65)
+    } else {
+        Ok(())
+    }
 }
 
 fn manifest(path: &str) -> Result<(), i32> {
@@ -7056,26 +7557,208 @@ fn translate(path: &str) -> Result<(), i32> {
     Ok(())
 }
 
-fn project_check(path: &str) -> Result<(), i32> {
-    let project = load_project_directory_with_diagnostics(path).map_err(|error| {
+fn project_reseal(path: &str, receipt_requested: bool) -> Result<(), i32> {
+    let candidate = reseal_project_directory(path).map_err(|error| {
         print_project_load_error(&error, "re.native-project-result@0.1.0");
         65
     })?;
-    let graph = serialize_project_graph(&project).map_err(|error| {
+    let graph = serialize_project_graph(&candidate.project).map_err(|error| {
         print_project_error(&error.code);
         65
     })?;
-    print!("{graph}");
+    let manifest_path = Path::new(path).join("project.json");
+    let current_manifest = fs::read(&manifest_path).map_err(|_| {
+        print_project_error("project-manifest-unreadable");
+        65
+    })?;
+    let transition = if current_manifest == candidate.manifest.as_bytes() {
+        "unchanged"
+    } else {
+        "replaced"
+    };
+    if transition == "replaced" {
+        replace_atomic(&manifest_path, candidate.manifest.as_bytes()).map_err(|_| {
+            print_project_error("project-reseal-write-failure");
+            74
+        })?;
+    }
+    if receipt_requested {
+        let previous_source = String::from_utf8(current_manifest.clone()).map_err(|_| {
+            print_project_error("project-manifest-invalid-utf8");
+            65
+        })?;
+        let previous_manifest_sha256 = format!("sha256:{}", sha256_hex(&current_manifest));
+        let manifest_sha256 = format!("sha256:{}", sha256_hex(candidate.manifest.as_bytes()));
+        let writes = reseal_write_receipts(&previous_source, &candidate.project)?;
+        println!(
+            "{}",
+            canonicalize(&JsonValue::Object(vec![
+                (
+                    "graph_revision".to_owned(),
+                    JsonValue::String(candidate.project.graph_revision.clone()),
+                ),
+                (
+                    "lifecycle".to_owned(),
+                    JsonValue::String("authoring".to_owned())
+                ),
+                (
+                    "manifest_sha256".to_owned(),
+                    JsonValue::String(manifest_sha256),
+                ),
+                (
+                    "previous_manifest_sha256".to_owned(),
+                    JsonValue::String(previous_manifest_sha256),
+                ),
+                ("producer_attestation".to_owned(), JsonValue::Bool(false)),
+                (
+                    "project_digest".to_owned(),
+                    JsonValue::String(candidate.project.project_digest.clone()),
+                ),
+                ("project_lock_unchanged".to_owned(), JsonValue::Bool(true)),
+                (
+                    "sanctioned_next".to_owned(),
+                    JsonValue::String("project-check".to_owned()),
+                ),
+                (
+                    "schema".to_owned(),
+                    JsonValue::String("re.project-reseal-receipt@0.1.0".to_owned()),
+                ),
+                (
+                    "transition".to_owned(),
+                    JsonValue::String(transition.to_owned())
+                ),
+                (
+                    "validation".to_owned(),
+                    JsonValue::String("candidate-project-loader".to_owned()),
+                ),
+                ("writes".to_owned(), writes),
+            ]))
+        );
+    } else {
+        print!("{graph}");
+    }
     Ok(())
 }
 
-fn project_surface_check(path: &str) -> Result<(), i32> {
-    let project = load_project_directory_with_diagnostics(path).map_err(|error| {
+fn reseal_write_receipts(
+    previous_source: &str,
+    candidate: &revia_core::project::NativeProject,
+) -> Result<JsonValue, i32> {
+    let previous = parse_json(previous_source).map_err(|error| {
+        print_project_error(&error.code);
+        65
+    })?;
+    let old_modules = reseal_field(&previous, "modules")?;
+    let old_package = reseal_field(&previous, "package_manifest")?;
+    let old_package_modules = reseal_field(old_package, "modules")?;
+    let mut writes = Vec::new();
+    for module in &candidate.package_manifest.modules {
+        let loaded = candidate
+            .modules
+            .iter()
+            .find(|candidate| candidate.name == module.name)
+            .ok_or_else(|| {
+                print_project_error("project-module-not-in-project-manifest");
+                65
+            })?;
+        let old_module = reseal_array_entry(old_modules, &module.name)?;
+        let old_package_module = reseal_array_entry(old_package_modules, &module.name)?;
+        let old_source = reseal_text(old_module, "source_sha256")?;
+        let old_implementation = reseal_text(old_package_module, "implementation_digest")?;
+        if old_source != loaded.source_sha256 || old_implementation != module.implementation_digest
+        {
+            writes.push(JsonValue::Object(vec![
+                ("module".to_owned(), JsonValue::String(module.name.clone())),
+                (
+                    "new_implementation_digest".to_owned(),
+                    JsonValue::String(module.implementation_digest.clone()),
+                ),
+                (
+                    "new_source_sha256".to_owned(),
+                    JsonValue::String(loaded.source_sha256.clone()),
+                ),
+                (
+                    "previous_implementation_digest".to_owned(),
+                    JsonValue::String(old_implementation.to_owned()),
+                ),
+                (
+                    "previous_source_sha256".to_owned(),
+                    JsonValue::String(old_source.to_owned()),
+                ),
+            ]));
+        }
+    }
+    Ok(JsonValue::Array(writes))
+}
+
+fn reseal_array_entry<'a>(value: &'a JsonValue, module: &str) -> Result<&'a JsonValue, i32> {
+    let JsonValue::Array(entries) = value else {
+        print_project_error("project-manifest-invalid");
+        return Err(65);
+    };
+    entries
+        .iter()
+        .find(|entry| {
+            matches!(entry, JsonValue::Object(fields)
+                if fields.iter().any(|(key, value)|
+                    key == "name" && value == &JsonValue::String(module.to_owned())))
+        })
+        .ok_or_else(|| {
+            print_project_error("project-manifest-invalid");
+            65
+        })
+}
+
+fn reseal_field<'a>(value: &'a JsonValue, name: &str) -> Result<&'a JsonValue, i32> {
+    let JsonValue::Object(fields) = value else {
+        print_project_error("project-manifest-invalid");
+        return Err(65);
+    };
+    fields
+        .iter()
+        .find(|(key, _)| key == name)
+        .map(|(_, value)| value)
+        .ok_or_else(|| {
+            print_project_error("project-manifest-invalid");
+            65
+        })
+}
+
+fn reseal_text<'a>(value: &'a JsonValue, name: &str) -> Result<&'a str, i32> {
+    match reseal_field(value, name)? {
+        JsonValue::String(value) => Ok(value),
+        _ => {
+            print_project_error("project-manifest-invalid");
+            Err(65)
+        }
+    }
+}
+
+fn project_surface_check(path: &str, registry_path: Option<&str>) -> Result<(), i32> {
+    let registry = registry_path
+        .map(|path| {
+            let source = read_text_input(path)?;
+            parse_effect_registry(&source).map_err(|error| {
+                print_graph_error(&error);
+                65
+            })
+        })
+        .transpose()?;
+    let project = revia_core::project::load_project_directory_with_diagnostics_and_registry(
+        path,
+        registry.as_ref(),
+    )
+    .map_err(|error| {
         print_project_load_error(&error, "re.native-project-surface-result@0.1.0");
         65
     })?;
-    revia_core::project::validate_project_module_surfaces(path, &project).map_err(|error| {
-        print_project_surface_error(&error.code);
+    revia_core::project::validate_project_module_surfaces_with_registry(
+        path,
+        &project,
+        registry.as_ref(),
+    )
+    .map_err(|error| {
+        print_project_surface_error(&error);
         65
     })?;
     println!(
@@ -8433,6 +9116,7 @@ fn run(
     registry_path: Option<&str>,
     policy_path: Option<&str>,
     print_values: bool,
+    failure_details: bool,
 ) -> Result<(), i32> {
     let declared = read_declarations(registry_path)?;
     let graph = read_graph_with_declarations(graph_path, &declared)?;
@@ -8463,7 +9147,7 @@ fn run(
         &declared,
     )
     .map_err(|error| {
-        print_host_executor_error(&error.code);
+        print_host_executor_failure(&error, failure_details);
         65
     })?;
     let values = print_values.then_some(execution.invocation_values.as_slice());
@@ -8855,7 +9539,9 @@ fn read_graph_with_declarations(
         print_source_graph_error(&diagnostic);
         65
     })?;
-    let graph = if source.text.starts_with("re 0.1 canonical\n") {
+    let graph = if source.text.starts_with("re 0.1 canonical\n")
+        || source.text.starts_with("re 0.2 canonical\n")
+    {
         load_canonical_graph(&source.text)
     } else {
         parse_compact_graph(&source.text, path)
@@ -8988,6 +9674,23 @@ fn print_native_fault_release_error(code: &str) {
     );
 }
 
+fn print_host_executor_failure(error: &revia_core::graph::GraphError, details: bool) {
+    if details
+        && error.code == "native-vm-capability-failed"
+        && let (Some(kind), Some(code)) = (&error.failure_kind, &error.failure_code)
+    {
+        eprintln!(
+            "{{\"diagnostics\":[{{\"code\":{},\"failure\":{{\"code\":{},\"kind\":{}}}}}],\"ok\":false,\"schema\":{}}}",
+            quote(&error.code),
+            quote(code),
+            quote(kind),
+            quote(HOST_RESULT_SCHEMA_FAILURE_DETAILS),
+        );
+        return;
+    }
+    print_host_executor_error(&error.code);
+}
+
 fn print_host_executor_error(code: &str) {
     eprintln!(
         "{{\"diagnostics\":[{{\"code\":{}}}],\"ok\":false,\"schema\":{}}}",
@@ -9042,10 +9745,30 @@ fn print_project_load_error(error: &ProjectLoadError, schema: &str) {
     );
 }
 
-fn print_project_surface_error(code: &str) {
+fn print_project_surface_error(error: &revia_core::project::ProjectError) {
+    let details = if error.details.is_empty() {
+        String::new()
+    } else {
+        format!(
+            ",\"details\":{}",
+            canonicalize(&revia_core::canonical_json::JsonValue::Object(
+                error
+                    .details
+                    .iter()
+                    .map(|(key, value)| {
+                        (
+                            key.clone(),
+                            revia_core::canonical_json::JsonValue::String(value.clone()),
+                        )
+                    })
+                    .collect(),
+            ))
+        )
+    };
     println!(
-        "{{\"diagnostics\":[{{\"code\":{}}}],\"ok\":false,\"schema\":{}}}",
-        quote(code),
+        "{{\"diagnostics\":[{{\"code\":{}{}}}],\"ok\":false,\"schema\":{}}}",
+        quote(&error.code),
+        details,
         quote("re.native-project-surface-result@0.1.0"),
     );
 }
@@ -9147,7 +9870,7 @@ mod tests {
     use super::{
         PROJECT_CAPABILITY_ENTRY_RESULT, bind_loopback_listener, native_profile_digest,
         native_project_capability_contract_digest, native_toolchain_digest, next_workspace_id,
-        server_smoke_failure_code, stable_diagnostic_code,
+        replace_atomic, restore_replaced_file, server_smoke_failure_code, stable_diagnostic_code,
     };
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     use super::{contains_node_dependency, dependency_scan_lines};
@@ -9236,6 +9959,48 @@ mod tests {
         assert!(
             dependency_scan_lines("\t/usr/lib/libSystem.B.dylib\n", Some("/tmp/revia:")).is_err()
         );
+    }
+
+    #[test]
+    fn replacement_backup_restores_a_missing_destination_without_overwriting_an_existing_one() {
+        let root = std::env::temp_dir().join(format!(
+            "revia-restore-test-{}-{}",
+            std::process::id(),
+            next_workspace_id()
+        ));
+        std::fs::create_dir(&root).unwrap();
+        let destination = root.join("project.json");
+        let backup = root.join("project.backup");
+        std::fs::write(&backup, b"original").unwrap();
+        restore_replaced_file(&destination, &backup);
+        assert_eq!(std::fs::read(&destination).unwrap(), b"original");
+        assert!(!backup.exists());
+
+        std::fs::write(&destination, b"current").unwrap();
+        std::fs::write(&backup, b"redundant").unwrap();
+        restore_replaced_file(&destination, &backup);
+        assert_eq!(std::fs::read(&destination).unwrap(), b"current");
+        assert!(!backup.exists());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn replacement_does_not_clobber_a_preexisting_staging_file() {
+        let root = std::env::temp_dir().join(format!(
+            "revia-replace-test-{}-{}",
+            std::process::id(),
+            next_workspace_id()
+        ));
+        std::fs::create_dir(&root).unwrap();
+        let manifest = root.join("project.json");
+        let temporary = manifest.with_extension(format!("{}.tmp", std::process::id()));
+        std::fs::write(&manifest, b"original").unwrap();
+        std::fs::write(&temporary, b"unrelated").unwrap();
+
+        assert!(replace_atomic(&manifest, b"replacement").is_err());
+        assert_eq!(std::fs::read(&manifest).unwrap(), b"original");
+        assert_eq!(std::fs::read(&temporary).unwrap(), b"unrelated");
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

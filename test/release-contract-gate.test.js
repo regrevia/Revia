@@ -27,6 +27,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CONTRACT = join(ROOT, 'scripts', 'release-contract-smoke.mjs');
 const GATE = readFileSync(join(ROOT, '.github', 'workflows', 'release-gate.yml'), 'utf8');
 const SMOKE = readFileSync(join(ROOT, '.github', 'workflows', 'release-smoke.yml'), 'utf8');
+const VALIDATE = readFileSync(join(ROOT, '.github', 'workflows', 'validate.yml'), 'utf8');
 const POSIX = process.platform !== 'win32';
 
 function makeStub(body) {
@@ -53,7 +54,7 @@ case "$1" in
       exit 64
     fi
     if [ ! -f "$2" ]; then exit 66; fi
-    out '{"schema":"re.native-parser-result@0.1.0","ok":true}'
+    out '{"schema":"re.native-parser-result@0.2.0","ok":true,"discarded_values":[]}'
     ;;
   manifest)
     out '{"graph_revision":"sha256:0000000000000000000000000000000000000000000000000000000000000000"}'
@@ -67,6 +68,30 @@ case "$1" in
   *) exit 65 ;;
 esac
 `;
+
+test('each native lane establishes a build record before verifying or measuring it', () => {
+  const mac = VALIDATE.slice(VALIDATE.indexOf('  macos-native:'));
+  const packageStep = mac.indexOf('sh scripts/package-native-release.sh --build');
+  const check = mac.indexOf('record-release-build-inputs.js --root .. --check');
+  assert.ok(packageStep >= 0);
+  assert.ok(check > packageStep, 'a clean macOS runner must package/finalize the binary before --check');
+  const node = VALIDATE.slice(VALIDATE.indexOf('  node:'), VALIDATE.indexOf('  native:'));
+  assert.ok(
+    node.indexOf('record-release-build-inputs.js --root .. --rebuild')
+      < node.indexOf('cargo build --workspace --release'),
+  );
+  assert.ok(
+    node.indexOf('cargo build --workspace --release')
+      < node.indexOf('record-release-build-inputs.js --root .. --check'),
+  );
+  const native = VALIDATE.slice(VALIDATE.indexOf('  native:'), VALIDATE.indexOf('  macos-native:'));
+  const begin = native.indexOf('record-release-build-inputs.js --root .. --rebuild');
+  const build = native.indexOf('cargo build --workspace --release');
+  const record = native.indexOf('node ../scripts/record-release-build-inputs.js --root ..\n', build);
+  assert.ok(begin >= 0 && begin < build && build < record);
+  const manifest = native.indexOf('npm run source:manifest', record);
+  assert.ok(record < manifest && manifest < native.indexOf('cargo test --workspace'));
+});
 
 test('the gate delegates its binary assertions to the shared release contract', () => {
   const invocations = GATE.match(/node (?:scripts|contract)\/release-contract-smoke\.mjs/g) ?? [];
@@ -103,7 +128,7 @@ test('the gate no longer calls the retired Node CLI helper scripts', () => {
 test('the contract asserts the parsed, compiled, and executed shapes', () => {
   const contract = readFileSync(CONTRACT, 'utf8');
   for (const fragment of [
-    're.native-parser-result@0.1.0',
+    're.native-parser-result@0.2.0',
     're.native-host-execution-result@0.1.0',
     'graph_revision',
     'program_stdout',
@@ -126,6 +151,22 @@ test('the contract passes a binary that honours the contract', { skip: !POSIX },
     });
     assert.equal(result.status, 0, `contract rejected a conforming binary:\n${result.stdout}\n${result.stderr}`);
     assert.match(result.stdout, /release contract passed/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the contract keeps accepting the historical parser envelope', { skip: !POSIX }, () => {
+  const { dir, stub } = makeStub(HONEST_STUB.replace(
+    're.native-parser-result@0.2.0',
+    're.native-parser-result@0.1.0',
+  ));
+  try {
+    const result = spawnSync(process.execPath, [CONTRACT], {
+      encoding: 'utf8',
+      env: { ...process.env, REVIA_EXECUTABLE: stub },
+    });
+    assert.equal(result.status, 0, result.stderr);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

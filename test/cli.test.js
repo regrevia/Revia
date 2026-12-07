@@ -142,9 +142,11 @@ test('re help lists every supported command and the JSON-only run option forms',
   assert.equal(result.status, 64)
   assert.equal(result.stdout, '')
   assert.equal(result.stderr, [
-    'Usage: re check [--format json | --write] <file.re>',
+    'Usage: re check [--format json [--repairs] [--explain] [--discarded-values] | --write] <file.re>',
     '       re audit --format json <file.re>',
     '       re build --out <dir> <file.re>',
+    '       re definition <file.re>',
+    '       re definition-resolve --digest <sha256> <file.re>',
     '       re manifest <file.re>',
     '       re patch --patch <patch.json> <file.re>',
     '       re profile <file.re>',

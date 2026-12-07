@@ -24,7 +24,7 @@ project pins, so running the single-file checker on one exits `65` at `1:4` with
 this diagnostic. That is about the entry point, not the code.
 
 ```text
-examples/agent-expense-review/modules/api.re:1:4: unsupported-language-version (expected 0.1, got 1.0; phase header; rule header.language-version; repair choose 0.1)
+examples/agent-expense-review/modules/api.re:1:4: unsupported-language-version (expected 0.1|0.2, got 1.0; phase header; rule header.language-version; repair choose 0.1|0.2)
 ```
 
 Judge these files with `project-check` below, which reads them through
@@ -34,7 +34,7 @@ Judge these files with `project-check` below, which reads them through
 `check` 会在 `1:4` 以 `65` 退出，并报下面这条诊断。该诊断说的是入口，不是代码。
 
 ```text
-examples/agent-expense-review/modules/api.re:1:4: unsupported-language-version (expected 0.1, got 1.0; phase header; rule header.language-version; repair choose 0.1)
+examples/agent-expense-review/modules/api.re:1:4: unsupported-language-version (expected 0.1|0.2, got 1.0; phase header; rule header.language-version; repair choose 0.1|0.2)
 ```
 
 请用下面的 `project-check` 判断这些文件；它通过 `project.json` 读取它们，所有

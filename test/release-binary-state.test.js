@@ -236,3 +236,17 @@ test('a record-less binary older than the source is stale to both guards', async
   assert.match(reason, /carries no record of the inputs it was built from/u)
   assert.match(reason, /rebuild it to write one$/u)
 })
+
+test('a replaced release binary is stale even when watched inputs are unchanged', async (t) => {
+  const root = await syntheticTree(t)
+  const source = join(root, 'native', 'revia-cli', 'src', 'main.rs')
+  const binary = releaseBinaryPath(root)
+  await writeFile(source, 'fn main() {}\n')
+  await writeFile(binary, 'binary-A\n')
+  recordNativeBuildInputs(binary, join(root, 'native'))
+  await writeFile(binary, 'binary-B\n')
+  const result = releaseBinaryState(root)
+  assert.equal(result.state, 'stale')
+  assert.equal(result.reason, 'binary-changed')
+  assert.match(releaseBinarySkipReason(result), /does not match the binary digest/u)
+})

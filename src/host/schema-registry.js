@@ -44,6 +44,12 @@ export class SchemaRegistry {
     return { ok: true, value: new SchemaRegistry(indexed) }
   }
 
+  // A frozen snapshot for repair/provider decisions that must use exactly the
+  // same registry as source checking, never the built-in default by accident.
+  definitions() {
+    return Object.freeze([...this.#definitions.values()].map(({ definition }) => definition))
+  }
+
   resolve(reference, { contentDigest = null } = {}) {
     const entry = this.#definitions.get(reference)
     if (entry === undefined) {

@@ -57,8 +57,11 @@
 - **R-agent-concurrency-3**：project audit 是 `re.project-concurrency-audit@0.1.0`，保留既有 `re.concurrency-trace@0.1.0` 的 ordinal/lifecycle authority，并在 task event 上附加 `task_id/graph_revision/scope_path`，scheduler summary 以 task ids 重放。audit verifier 必须先校验 project identity，再剥离投影字段调用既有 trace verifier；不得把 audit projection 变成第二套并发语义。
 - **R-det-4**：禁止隐式不确定性来源（无显式 RNG capability 的随机、无显式 clock capability 的取时）。需要随机/取时必须先 `cap` 声明对应能力。
 - **R-det-5**：`par` 的 Program `err(E)` 是正常 completed value，不按竞速顺序选择“首个错误”或隐式取消 sibling。Join 按稳定 branch identity 产生全部 `task.outcome`；parent/deadline cancel 向下传播，host fault 在全部 child cleanup 后仍保持 host fault 分层。
+- **R-supervision-1**：有界 `re.supervision-contract@0.1.0` 可绑定 project concurrency graph 的完整 task identity 集，并声明 supervisor、`one_for_one` 与有限 restart count/window。child 的显式 `err` 只重启该 child，sibling 继续完成；越界拒绝而不循环。未声明 supervisor 的失败回执明确 `declared:false`。这不是 durable task 隐式 retry、host panic 隔离或生产进程调度器；详见 [`docs/supervision-contract.md`](../docs/supervision-contract.md)。
 
 Resource footprint 在进入 P0-06 overlap checker 前必须由 P0-07 归一为 exact domain digest 与层级 typed canonical segment；segment identity 同时包含类型摘要和 canonical bytes，不能把显示字符串相同但类型不同的 key 合并。相同 domain 的 prefix overlap 保守相交，动态未知 key 覆盖整个 domain；alias resolution 不由 scheduler 猜测。
+
+- **R-resource-ownership-1**：有界 canonical concurrency graph 必须显式声明 handle 的 owner、used_by、closed_by 与 `escapes:false`。child-owned handle 只允许 owner 使用并在 owner branch 关闭；parent-owned handle 可显式借用但不能由 child 关闭。`lowerConcurrency` 对逃逸、跨 scope 使用、未关闭和声明/实际用户不一致返回包含 handle、owner region 与 use-site 的稳定诊断。该检查不改变 `re 0.1 compact` grammar，也不是完整借用/生命周期系统；见 [`docs/resource-handles.md`](../docs/resource-handles.md)。
 
 R-det-3 是 Hello-World 这类直线程序之外、保证「相同程序相同可观察行为」的关键约束。
 
@@ -66,7 +69,7 @@ R-det-3 是 Hello-World 这类直线程序之外、保证「相同程序相同�
 
 - **R-cap-1**：任何触达外部世界的能力（IO、网络、文件、时钟、随机、子进程…）必须在 `cap` 声明后才能引用。
 - **R-cap-2**：未声明的 capability 引用 → `re check` 直接报错，定位到节点 + 参数。
-- **R-cap-3**：`fn` 可声明所需 capability 子集（capability 传递），调用方必须持有；这是模块边界的权限模型。
+- **R-cap-3**：`fn` 可声明所需 capability 子集（capability 传递），调用方必须持有；这是模块边界的权限模型。当前有界实现为 re 1.0 的 `re.function-declaration@0.2.0`、`re.module-interface@0.2.0` 和 Node `checkSourceWithEffectContracts`；它们按精确 `(schema reference, member)` 与 effect footprint 校验 body 和直接调用闭包，不给 `re 0.1 compact fn` 隐式添加效果类型。详见 [`docs/function-effect-contract.md`](../docs/function-effect-contract.md)。
 - **R-cap-4**：`re audit` 的「能力清单」来自全图 `cap` + effect 节点引用核查，是可机器核对的声明，而非散文。
 
 ## 6. 副作用（effect）与回放友好
@@ -88,6 +91,7 @@ RE 把「副作用全显式 + 能力全声明」当硬约束，这一性质对**
 - **R-err-3**：成功时没有业务载荷的 op 使用 `unit`；只有外部系统确实返回可消费信息时才由 op schema 声明普通命名类型（领域可以把它命名为某种 receipt）。v1 不设通用 completion-token 或通用 `receipt<R>` 类型。
 - **R-err-4**：任何 `result<T, E>` 都必须被 `match`、作为值传递或由函数 `return` 消费；effect node 不因副作用已经发生而获得豁免。`after:` 只建立 order edge，不消费 result，也不等于“错误已处理”。
 - **R-err-5**：V1 不提供 postfix `?`、`handle` 或局部 `result { ... }` 传播边界。错误只能由显式穷尽 `match` 消去，或作为精确同型的 `result<T,E>` 值 pass/return；因此没有可跨越 `loop` / `par` 的隐藏控制流。表面糖只能在 V1.x 用 byte-identical 唯一 lowering 和 region barrier 反例证据重提。
+- **R-err-6**：native `re 0.2 compact` 的有界实现允许 `ok(%value)` / `err(%error)`，绑定只在本 branch 生效且必须被消费；其类型来自 match subject 的 `result<Ok, Error>` 投影，非 result subject、越界引用、未使用绑定和类型不符均在执行前失败。`re 0.1 compact` 的 wildcard-only 语法和旧行为不变。`re 0.2 bytecode` 与 `@0.2.0` artifact 显式承载 binding；VM 只解析匹配 variant/alias 的 payload。Node 参考工具链实现同一有界 compact/canonical/build-stub 形状，并以 `re.canonical@0.2.0` 标识 canonical artifact；不推断 portable AOT 对齐。详见 [`docs/result-value-binding.md`](../docs/result-value-binding.md)。
 
 Agent lifecycle 是 project-level 的 closed contract，而不是新的 `.re` machine 语法。`re.agent-contract@0.1.0` 绑定 Agent identity、module、typed identity/input/output/error references、initial/retryable/terminal states 与显式 `from + event -> to` pairs，并复用 `re.control-flow-contract@0.1.0` 生成确定性 state-machine graph。运行期事件提交必须先匹配同一 Agent identity 和当前 state 的声明 pair；unknown event、illegal pair、terminal 后 event、identity mismatch 与 malformed contract 均返回版本化拒绝诊断，不抛宿主异常、不隐式 retry、不静默推进状态。Project graph 可内联多个 lifecycle contract，但 duplicate Agent identity 或 contract module 不在 project module set 时必须在 capability/runtime 前 fail closed。
 

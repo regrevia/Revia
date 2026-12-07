@@ -1,0 +1,203 @@
+{
+  "schema": "revia.function-effect-declared-registry@0.1.0",
+  "registry": {
+    "schema": "revia.host-schema-definitions@0.1.0",
+    "definitions": [
+      {
+        "identity": "demo.output",
+        "revision": "0.1.0",
+        "resource_catalog": {
+          "demo.output": {
+            "domain_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "segments": []
+          },
+          "demo.audit": {
+            "domain_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "segments": []
+          }
+        },
+        "resource_aliases": {
+          "demo.log": "demo.output"
+        },
+        "resource_parents": {
+          "demo.audit": "demo.output"
+        },
+        "members": {
+          "emit": {
+            "params": [],
+            "returns": "unit",
+            "access": [
+              "write demo.output"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "declaration": {
+    "body": {
+      "calls": [],
+      "capability_calls": [
+        {
+          "capability": {
+            "instance": "@output",
+            "member": "emit",
+            "reference": "demo.output@0.1.0"
+          },
+          "error_type": {
+            "kind": "primitive",
+            "name": "bool"
+          },
+          "id": "emit",
+          "input_type": {
+            "kind": "primitive",
+            "name": "bool"
+          },
+          "node_uid": "ddddddddddddddddddddddddde",
+          "output_type": {
+            "kind": "primitive",
+            "name": "bool"
+          },
+          "resource": {
+            "access": "write",
+            "constructor": "demo.audit"
+          }
+        }
+      ],
+      "control_flow": {
+        "kind": "result-flow",
+        "propagation": false,
+        "schema": "re.control-flow-contract@0.1.0",
+        "uses": [
+          {
+            "kind": "match",
+            "variants": [
+              "err",
+              "ok"
+            ]
+          }
+        ],
+        "value": {
+          "endpoint": "emit.result",
+          "type": {
+            "kind": "sum",
+            "variants": [
+              "err",
+              "ok"
+            ]
+          }
+        }
+      },
+      "effect_edges": [
+        {
+          "access": "write",
+          "call": "emit",
+          "from": "request",
+          "resource": "demo.audit",
+          "to": "emit"
+        }
+      ]
+    },
+    "error_type": {
+      "kind": "primitive",
+      "name": "bool"
+    },
+    "input_type": {
+      "kind": "primitive",
+      "name": "bool"
+    },
+    "module": "agent.declared",
+    "name": "emit",
+    "output_type": {
+      "kind": "primitive",
+      "name": "bool"
+    },
+    "requires": {
+      "capabilities": [
+        {
+          "member": "emit",
+          "reference": "demo.output@0.1.0"
+        }
+      ],
+      "effects": [
+        {
+          "access": "write",
+          "resource": {
+            "domain_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      ]
+    },
+    "schema": "re.function-declaration@0.2.0"
+  },
+  "expected_interface_digest": "sha256:56165686817695a5328f06966b512b2d4303dbb6f825bc688514d82464888746",
+  "segmented_registry": {
+    "schema": "revia.host-schema-definitions@0.1.0",
+    "definitions": [
+      {
+        "identity": "demo.output",
+        "revision": "0.1.0",
+        "resource_catalog": {
+          "demo.output": {
+            "domain_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "segments": [
+              {
+                "parameter": "path",
+                "type_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              },
+              {
+                "parameter": "other",
+                "type_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+              }
+            ]
+          },
+          "demo.audit": {
+            "domain_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "segments": []
+          }
+        },
+        "resource_aliases": {
+          "demo.log": "demo.output"
+        },
+        "resource_parents": {
+          "demo.audit": "demo.output"
+        },
+        "members": {
+          "emit": {
+            "params": [
+              {
+                "name": "path",
+                "type": "fs.path"
+              },
+              {
+                "name": "other",
+                "type": "text.utf8"
+              }
+            ],
+            "returns": "unit",
+            "access": [
+              "write demo.output(path, other)"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "resource_arguments": {
+    "emit": {
+      "path": "in.txt",
+      "other": "审计"
+    }
+  },
+  "exact_segments": [
+    {
+      "canonical_hex": "696e2e747874",
+      "type_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    },
+    {
+      "canonical_hex": "e5aea1e8aea1",
+      "type_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    }
+  ],
+  "exact_interface_digest": "sha256:34175ec623d1b8a28aaedb3dc5beeb147adb993a9d6f7a2f3f22184c48381ce9"
+}

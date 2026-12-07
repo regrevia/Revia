@@ -23,9 +23,10 @@
 //! names and types, and — since WP-348 — its declared `returns` type plus the
 //! variants of that type's error family from the definition's `types` table.
 //! Everything else a real definition carries (`access`, `resource_catalog`,
-//! parameter `default` and `primary` flags) is deliberately ignored here, so an
-//! out-of-tree library definition can be loaded without being rewritten for
-//! this reader. Those fields are read by later slices, not this one.
+//! parameter `default` and `primary` flags) is deliberately ignored by this
+//! call-shape projection, so an out-of-tree library definition can be loaded
+//! without being rewritten. `parse_effect_registry` reads the access and
+//! resource fields into a separate effect-contract projection.
 //!
 //! Parsing produces only the declaration list: this module never touches the
 //! graph or the runtime. Since WP-351 a host bridge constructed with the same
@@ -35,8 +36,14 @@
 //! answer declared members yet, so a declared graph admitted by
 //! `--schema-registry` reaches the host boundary and fails closed there.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use crate::{
     canonical_json::{JsonValue, canonicalize},
+    function_effect::{
+        DeclaredEffectAccess, DeclaredEffectMember, DeclaredEffectRegistry, DeclaredEffectResource,
+        DeclaredEffectSchema, DeclaredResourceSegment,
+    },
     graph::{
         DeclaredMember, DeclaredSchema, GraphError, result_error_type_name, validate_declarations,
     },
@@ -79,6 +86,245 @@ pub fn parse_registry(source: &str) -> Result<Vec<DeclaredSchema>, GraphError> {
     }
     validate_declarations(&declared)?;
     Ok(declared)
+}
+
+/// Reads the effect half of a registry without changing the call-shape
+/// projection returned by `parse_registry`. Both projections validate the same
+/// artifact and use identical `identity@revision` keys.
+pub fn parse_effect_registry(source: &str) -> Result<DeclaredEffectRegistry, GraphError> {
+    let declarations = parse_registry(source)?;
+    let value = parse_json(source).map_err(|_| invalid("json"))?;
+    let registry = object(&value, "registry")?;
+    let JsonValue::Array(definitions) = field(registry, "definitions", "registry")? else {
+        return Err(invalid("definitions"));
+    };
+    let mut schemas = BTreeMap::new();
+    for (index, definition) in definitions.iter().enumerate() {
+        let declaration = &declarations[index];
+        let path = format!("definitions[{index}]");
+        let definition_fields = object(definition, &path)?;
+        let resources = parse_resource_catalog(definition_fields, declaration, &path)?;
+        let aliases =
+            parse_resource_names(definition_fields, "resource_aliases", &resources, &path)?;
+        let parents =
+            parse_resource_names(definition_fields, "resource_parents", &resources, &path)?;
+        for (alias, target) in &aliases {
+            if alias == target || aliases.contains_key(target) {
+                return Err(invalid(&format!("{path}.resource_aliases.{alias}")));
+            }
+        }
+        for (child, parent) in &parents {
+            if !resources.contains_key(child)
+                || child == parent
+                || aliases.contains_key(child)
+                || aliases.contains_key(parent)
+            {
+                return Err(invalid(&format!("{path}.resource_parents.{child}")));
+            }
+        }
+        for child in parents.keys() {
+            let mut seen = BTreeSet::new();
+            let mut current = Some(child.as_str());
+            while let Some(constructor) = current {
+                if !seen.insert(constructor) {
+                    return Err(invalid(&format!("{path}.resource_parents.{child}")));
+                }
+                current = parents.get(constructor).map(String::as_str);
+            }
+        }
+
+        let member_values = object(
+            field(definition_fields, "members", &path)?,
+            &format!("{path}.members"),
+        )?;
+        let mut members = BTreeMap::new();
+        for member in &declaration.members {
+            let member_path = format!("{path}.members.{}", member.name);
+            let member_fields = object(
+                field(member_values, &member.name, &member_path)?,
+                &member_path,
+            )?;
+            let access_values = match field(member_fields, "access", &member_path)? {
+                JsonValue::Array(values) => values,
+                _ => return Err(invalid(&format!("{member_path}.access"))),
+            };
+            let mut accesses = Vec::with_capacity(access_values.len());
+            for access in access_values {
+                let JsonValue::String(access) = access else {
+                    return Err(invalid(&format!("{member_path}.access")));
+                };
+                accesses.push(parse_effect_access(
+                    access,
+                    member,
+                    &resources,
+                    &aliases,
+                    &member_path,
+                )?);
+            }
+            members.insert(
+                member.name.clone(),
+                DeclaredEffectMember {
+                    accesses,
+                    parameters: member.parameters.iter().cloned().collect(),
+                },
+            );
+        }
+        schemas.insert(
+            declaration.reference.clone(),
+            DeclaredEffectSchema {
+                aliases,
+                members,
+                parents,
+                resources,
+            },
+        );
+    }
+    Ok(DeclaredEffectRegistry { schemas })
+}
+
+fn parse_resource_catalog(
+    definition: &[(String, JsonValue)],
+    declaration: &DeclaredSchema,
+    path: &str,
+) -> Result<BTreeMap<String, DeclaredEffectResource>, GraphError> {
+    let mut resources = BTreeMap::new();
+    let Some((_, value)) = definition.iter().find(|(key, _)| key == "resource_catalog") else {
+        return Ok(resources);
+    };
+    for (constructor, value) in object(value, &format!("{path}.resource_catalog"))? {
+        if !valid_resource_name(constructor) {
+            return Err(invalid(&format!("{path}.resource_catalog.{constructor}")));
+        }
+        let entry_path = format!("{path}.resource_catalog.{constructor}");
+        let entry = object(value, &entry_path)?;
+        reject_unknown_keys(entry, &["domain_digest", "segments"], &entry_path)?;
+        let domain_digest = string_field(entry, "domain_digest", &entry_path)?.to_owned();
+        if !valid_digest(&domain_digest) {
+            return Err(invalid(&format!("{entry_path}.domain_digest")));
+        }
+        let JsonValue::Array(segments) = field(entry, "segments", &entry_path)? else {
+            return Err(invalid(&format!("{entry_path}.segments")));
+        };
+        let mut parameters = BTreeSet::new();
+        let mut parsed_segments = Vec::with_capacity(segments.len());
+        for segment in segments {
+            let segment = object(segment, &format!("{entry_path}.segments"))?;
+            reject_unknown_keys(segment, &["parameter", "type_digest"], &entry_path)?;
+            let parameter = string_field(segment, "parameter", &entry_path)?;
+            let type_digest = string_field(segment, "type_digest", &entry_path)?;
+            if !valid_resource_name(parameter)
+                || !valid_digest(type_digest)
+                || !parameters.insert(parameter.to_owned())
+                || !declaration
+                    .members
+                    .iter()
+                    .any(|member| member.parameters.iter().any(|(name, _)| name == parameter))
+            {
+                return Err(invalid(&format!("{entry_path}.segments.{parameter}")));
+            }
+            parsed_segments.push(DeclaredResourceSegment {
+                parameter: parameter.to_owned(),
+                type_digest: type_digest.to_owned(),
+            });
+        }
+        resources.insert(
+            constructor.clone(),
+            DeclaredEffectResource {
+                domain_digest,
+                segments: parsed_segments,
+            },
+        );
+    }
+    Ok(resources)
+}
+
+fn parse_resource_names(
+    definition: &[(String, JsonValue)],
+    name: &str,
+    resources: &BTreeMap<String, DeclaredEffectResource>,
+    path: &str,
+) -> Result<BTreeMap<String, String>, GraphError> {
+    let mut names = BTreeMap::new();
+    let Some((_, value)) = definition.iter().find(|(key, _)| key == name) else {
+        return Ok(names);
+    };
+    for (from, value) in object(value, &format!("{path}.{name}"))? {
+        let JsonValue::String(to) = value else {
+            return Err(invalid(&format!("{path}.{name}.{from}")));
+        };
+        if !valid_resource_name(from) || !valid_resource_name(to) || !resources.contains_key(to) {
+            return Err(invalid(&format!("{path}.{name}.{from}")));
+        }
+        names.insert(from.clone(), to.clone());
+    }
+    Ok(names)
+}
+
+fn parse_effect_access(
+    access: &str,
+    member: &crate::graph::DeclaredMember,
+    resources: &BTreeMap<String, DeclaredEffectResource>,
+    aliases: &BTreeMap<String, String>,
+    path: &str,
+) -> Result<DeclaredEffectAccess, GraphError> {
+    let Some((mode, resource)) = access.split_once(' ') else {
+        return Err(invalid(&format!("{path}.access")));
+    };
+    if !matches!(mode, "read" | "write") {
+        return Err(invalid(&format!("{path}.access")));
+    }
+    let (constructor, parameters) = match resource.split_once('(') {
+        Some((constructor, parameters)) if parameters.ends_with(')') => (
+            constructor,
+            parameters[..parameters.len() - 1]
+                .split(',')
+                .map(str::trim)
+                .filter(|parameter| !parameter.is_empty())
+                .collect::<Vec<_>>(),
+        ),
+        Some(_) => return Err(invalid(&format!("{path}.access"))),
+        None => (resource, Vec::new()),
+    };
+    if !valid_resource_name(constructor)
+        || parameters
+            .iter()
+            .any(|parameter| !member.parameters.iter().any(|(name, _)| name == parameter))
+    {
+        return Err(invalid(&format!("{path}.access")));
+    }
+    let canonical = aliases.get(constructor).map_or(constructor, String::as_str);
+    let Some(resource) = resources.get(canonical) else {
+        return Err(invalid(&format!("{path}.access")));
+    };
+    let declared_parameters = parameters.iter().copied().collect::<BTreeSet<_>>();
+    let catalog_parameters = resource
+        .segments
+        .iter()
+        .map(|segment| segment.parameter.as_str())
+        .collect::<BTreeSet<_>>();
+    if declared_parameters != catalog_parameters || declared_parameters.len() != parameters.len() {
+        return Err(invalid(&format!("{path}.access")));
+    }
+    Ok(DeclaredEffectAccess {
+        constructor: constructor.to_owned(),
+        mode: mode.to_owned(),
+    })
+}
+
+fn valid_resource_name(value: &str) -> bool {
+    let mut bytes = value.bytes();
+    bytes.next().is_some_and(|byte| byte.is_ascii_lowercase())
+        && bytes.all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'_' | b'.' | b'-')
+        })
+}
+
+fn valid_digest(value: &str) -> bool {
+    value.len() == 71
+        && value.starts_with("sha256:")
+        && value[7..]
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 /// Renders check-time declarations back into a canonical registry artifact.

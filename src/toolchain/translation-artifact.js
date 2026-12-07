@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 
-import { serializeCanonicalGraph } from './canonical.js'
+import { CANONICAL_GRAPH_SCHEMA_02, serializeCanonicalGraph } from './canonical.js'
 import { EXECUTABLE_GRAMMAR_PROFILE } from './executable-grammar-profile.js'
 import { graphRevision } from './structured-patch.js'
 import { minimalStdPackageIdentityForGraph } from './minimal-std-subset.js'
@@ -54,7 +54,9 @@ export function translateCheckedGraph(
       artifact_sha256: digest(canonicalJson(identity)),
       canonical: {
         bytes: canonical,
-        schema: EXECUTABLE_GRAMMAR_PROFILE.canonical_schema,
+        schema: graph.version === '0.2'
+          ? CANONICAL_GRAPH_SCHEMA_02
+          : EXECUTABLE_GRAMMAR_PROFILE.canonical_schema,
         sha256: canonicalSha256,
       },
       graph_revision: graphRevisionValue,

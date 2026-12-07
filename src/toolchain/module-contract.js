@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto'
 
+import {
+  functionEffectInterfaceDigest,
+  normalizeFunctionEffectRequirements,
+} from './function-effect-contract.js'
+
 const DIGEST = /^sha256:[0-9a-f]{64}$/
 const SEMANTIC_NAME = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*$/
 const BINDING = /^[a-z][a-z0-9_]*$/
@@ -214,7 +219,7 @@ function validateExternalInterface(entry, diagnostics) {
 }
 
 function validateModuleInterface(moduleInterface, diagnostics, moduleName) {
-  if (!plainObject(moduleInterface) || moduleInterface.schema !== 're.module-interface@0.1.0') {
+  if (!plainObject(moduleInterface) || !['re.module-interface@0.1.0', 're.module-interface@0.2.0'].includes(moduleInterface.schema)) {
     diagnostics.push({ code: 'unsupported-module-interface', module: moduleName })
     return
   }
@@ -235,6 +240,7 @@ function validateModuleInterface(moduleInterface, diagnostics, moduleName) {
       if (!plainObject(exported)) continue
       recordUnknownFields(exported, [
         'contract_digest',
+        ...(moduleInterface.schema === 're.module-interface@0.2.0' ? ['effect_contract'] : []),
         'kind',
         'name',
       ], diagnostics, { code: 'unexpected-module-export-field', module: moduleName })
@@ -246,6 +252,28 @@ function validateModuleInterface(moduleInterface, diagnostics, moduleName) {
       }
       if (!DIGEST.test(exported.contract_digest)) {
         diagnostics.push({ code: 'invalid-export-contract-digest', export: exported.name, module: moduleName })
+      }
+      if (moduleInterface.schema === 're.module-interface@0.2.0') {
+        if (exported.kind === 'function' && exported.effect_contract === undefined) {
+          diagnostics.push({ code: 'missing-function-effect-contract', export: exported.name, module: moduleName })
+        }
+        if (exported.kind !== 'function' && exported.effect_contract !== undefined) {
+          diagnostics.push({ code: 'non-function-effect-contract', export: exported.name, module: moduleName })
+        }
+        if (exported.effect_contract !== undefined) {
+          try {
+            const expected = functionEffectInterfaceDigest(exported.effect_contract)
+            if (exported.contract_digest !== expected) {
+              diagnostics.push({ code: 'function-effect-contract-digest-mismatch', export: exported.name, module: moduleName })
+            }
+          } catch {
+            diagnostics.push({ code: 'invalid-function-effect-contract', export: exported.name, module: moduleName })
+          }
+          if (exported.effect_contract?.name !== exported.name
+            || exported.effect_contract?.module !== moduleInterface.module) {
+            diagnostics.push({ code: 'function-effect-contract-identity-mismatch', export: exported.name, module: moduleName })
+          }
+        }
       }
     }
   }
@@ -450,6 +478,20 @@ function normalizeModuleInterface(moduleInterface) {
     dependencies: [...(moduleInterface.dependencies ?? [])]
       .sort((left, right) => compareText(left.binding, right.binding)),
     exports: [...(moduleInterface.exports ?? [])]
+      .map((exported) => {
+        if (exported.effect_contract === undefined) return exported
+        try {
+          return {
+            ...exported,
+            effect_contract: {
+              ...exported.effect_contract,
+              requires: normalizeFunctionEffectRequirements(exported.effect_contract.requires),
+            },
+          }
+        } catch {
+          return exported
+        }
+      })
       .sort((left, right) => compareText(left.name, right.name)),
   }
 }

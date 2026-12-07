@@ -53,6 +53,9 @@ jobs:
       # duplication buys the Node lane its ability to check its own claims,
       # because an artifact built by another job could be older than the tree
       # this job checked out.
+      - name: Begin the release build-input transaction
+        run: node ../scripts/record-release-build-inputs.js --root .. --rebuild
+        working-directory: native
       - name: Build the release binary the documented claims measure
         run: cargo build --workspace --release --offline
         working-directory: native
@@ -64,6 +67,9 @@ jobs:
       - name: Record the inputs the release binary was built from
         working-directory: native
         run: node ../scripts/record-release-build-inputs.js --root ..
+      - name: Verify the release build-input binding
+        working-directory: native
+        run: node ../scripts/record-release-build-inputs.js --root .. --check
       - name: Run Node conformance suite
         shell: bash
         run: |
@@ -98,12 +104,54 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
         working-directory: native
+      - name: Bind release inputs before building for release-evidence tests
+        run: node ../scripts/record-release-build-inputs.js --root .. --rebuild
+        working-directory: native
       - name: Build release binary for release-evidence tests
         run: cargo build --workspace --release --offline
         working-directory: native
+      - name: Record exact build inputs and output bytes
+        run: node ../scripts/record-release-build-inputs.js --root ..
+        working-directory: native
+      - name: Verify source inventory after build-input recording
+        run: npm run source:manifest
       - name: Run offline workspace tests
         run: cargo test --workspace --offline
         working-directory: native
       - name: Run clippy
         run: cargo clippy --workspace --offline --all-targets -- -D warnings
         working-directory: native
+
+  macos-native:
+    name: macOS arm64 native candidate
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.16.0'
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+        working-directory: native
+      - name: Run offline workspace tests on macOS arm64
+        run: cargo test --workspace --offline
+        working-directory: native
+      - name: Package and execute a local macOS candidate
+        run: sh scripts/package-native-release.sh --build --output "$RUNNER_TEMP/revia-darwin-arm64"
+      - name: Verify native build inputs after candidate build
+        run: node ../scripts/record-release-build-inputs.js --root .. --check
+        working-directory: native
+      # This is a CI candidate, not a GitHub release or a change to the current
+      # published compatibility matrix. It makes the macOS path measurable on
+      # every change; publishing a versioned asset remains a separate release.
+      - uses: actions/upload-artifact@65462800fd760344b1a7b4382951275a0abb4808 # v4
+        with:
+          name: revia-darwin-arm64-local-candidate
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/revia-darwin-arm64/revia-1.0.0-rc.2.2.1-darwin-arm64.tar.gz
+            ${{ runner.temp }}/revia-darwin-arm64/checksums.txt
+            ${{ runner.temp }}/revia-darwin-arm64/evidence.json

@@ -47,6 +47,8 @@ The Node reference CLI has a separate source-oriented surface:
     [--format json --runtime-receipt | --format json --authority-pin <pin.json>]
   Exactly one program argument collides with native run arity; use the explicit npm command.
   npm run re -- view [--locale zh-CN|en-US] [--format html|svg] <file.re>
+  npm run re -- definition <file.re>
+  npm run re -- definition-resolve --digest <sha256> <file.re>
   view, audit, profile, patch, review-index, build, project-projection,
   project-react, module-surface, project-translate
 
@@ -59,7 +61,7 @@ function Show-CommandUsage([string]$Command) {
     'check' {
       @'
 Native: revia check <file.re>
-Reference: npm run re -- check [--format json | --write] <file.re>
+Reference: npm run re -- check [--format json [--repairs] [--explain] [--discarded-values] | --write] <file.re>
 '@
       break
     }
@@ -79,6 +81,8 @@ Reference: npm run re -- translate --format json <file.re>
 '@
       break
     }
+    'definition' { 'Node reference only: npm run re -- definition <file.re>'; break }
+    'definition-resolve' { 'Node reference only: npm run re -- definition-resolve --digest <sha256> <file.re>'; break }
     'view' { 'Node reference only: npm run re -- view [--locale zh-CN|en-US] [--format html|svg] <file.re>'; break }
     'audit' { 'Node reference only: npm run re -- audit --format json <file.re>'; break }
     'profile' { 'Node reference only: npm run re -- profile <file.re>'; break }
@@ -121,11 +125,11 @@ function Test-SourceFile([string]$Path) {
 }
 
 function Test-ReferenceOnlyCommand([string]$Command) {
-  return @('view', 'audit', 'profile', 'patch', 'review-index', 'build', 'project-projection', 'project-react', 'module-surface') -ccontains $Command
+  return @('definition', 'definition-resolve', 'view', 'audit', 'profile', 'patch', 'review-index', 'build', 'project-projection', 'project-react', 'module-surface') -ccontains $Command
 }
 
 function Test-LauncherHelpCommand([string]$Command) {
-  return @('check', 'run', 'manifest', 'translate', 'view', 'audit', 'profile', 'patch', 'review-index', 'build', 'project-check', 'project-run', 'project-translate', 'project-projection', 'project-react', 'module-surface') -ccontains $Command
+  return @('check', 'definition', 'definition-resolve', 'run', 'manifest', 'translate', 'view', 'audit', 'profile', 'patch', 'review-index', 'build', 'project-check', 'project-run', 'project-translate', 'project-projection', 'project-react', 'module-surface') -ccontains $Command
 }
 
 function Test-ReferenceLocale([string]$Value) {
@@ -191,10 +195,16 @@ function Test-ReferenceCheckForm([string[]]$Arguments) {
     $isSource = Test-SourceFile -Path $Arguments[1]
     return $isSource
   }
-  if ($Arguments.Count -eq 3) {
+  if ($Arguments.Count -ge 3) {
     if ($Arguments[0] -cne '--format' -or $Arguments[1] -cne 'json') { return $false }
-    $isSource = Test-SourceFile -Path $Arguments[2]
-    return $isSource
+    $index = 2
+    while ($index + 1 -lt $Arguments.Count -and
+      ($Arguments[$index] -ceq '--repairs' -or $Arguments[$index] -ceq '--explain' -or $Arguments[$index] -ceq '--discarded-values')) {
+      $index++
+    }
+    if ($index + 1 -eq $Arguments.Count) {
+      return Test-SourceFile -Path $Arguments[$index]
+    }
   }
   return $false
 }

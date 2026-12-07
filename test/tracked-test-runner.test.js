@@ -5,6 +5,7 @@ import {
   spawnSync,
 } from 'node:child_process'
 import {
+  copyFileSync,
   mkdtempSync,
   mkdirSync,
   readFileSync,
@@ -684,6 +685,22 @@ test('an explicit selection equal to the full intended population can be complet
 test('CLI refuses a green child run when discovered population differs from intent', () => {
   const root = mkdtempSync(join(tmpdir(), 'revia-test-population-'))
   try {
+    const inheritedIndex = join(root, 'inherited.index')
+    copyFileSync(join(ROOT, '.git/index'), inheritedIndex)
+    const inheritedIndexBefore = readFileSync(inheritedIndex)
+    const fixtureEnvironment = { ...process.env, GIT_CONFIG_COUNT: '0' }
+    // The temporary repository owns its index, objects, and worktree. An outer
+    // test runner may itself use an isolated candidate index; inheriting that
+    // path would write this fixture's files into the caller's index.
+    for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR']) {
+      delete fixtureEnvironment[name]
+    }
+    for (const name of Object.keys(fixtureEnvironment)) {
+      if (name.startsWith('GIT_CONFIG_KEY_') || name.startsWith('GIT_CONFIG_VALUE_')) {
+        delete fixtureEnvironment[name]
+      }
+    }
+    const fixtureOptions = { cwd: root, env: fixtureEnvironment }
     const testRoot = join(root, 'test')
     mkdirSync(testRoot)
     writeFileSync(join(testRoot, 'a.test.js'), "import test from 'node:test'; test('passes', () => {})\n")
@@ -695,21 +712,22 @@ test('CLI refuses a green child run when discovered population differs from inte
     // the policy stays in force everywhere else.
     const hooks = join(root, 'no-hooks')
     mkdirSync(hooks)
-    execFileSync('git', ['init', '--quiet'], { cwd: root })
-    execFileSync('git', ['add', 'test/a.test.js'], { cwd: root })
+    execFileSync('git', ['init', '--quiet'], fixtureOptions)
+    execFileSync('git', ['add', 'test/a.test.js'], fixtureOptions)
     execFileSync('git', [
       '-c', 'user.name=Revia Test',
       '-c', 'user.email=revia-test@example.invalid',
       '-c', `core.hooksPath=${hooks}`,
       '-c', 'commit.gpgsign=false',
       'commit', '--quiet', '-m', 'population fixture',
-    ], { cwd: root })
+    ], fixtureOptions)
     writeFileSync(join(testRoot, 'probe.test.js'), "import test from 'node:test'; test('probe', () => {})\n")
     const result = spawnSync(process.execPath, [RUNNER], {
-      cwd: root,
+      ...fixtureOptions,
       encoding: 'utf8',
     })
     const report = JSON.parse(result.stdout)
+    assert.deepEqual(readFileSync(inheritedIndex), inheritedIndexBefore)
 
     assert.equal(result.status, 1)
     assert.deepEqual(report.intended, ['test/a.test.js'])

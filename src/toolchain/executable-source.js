@@ -19,7 +19,10 @@ export function parseExecutableSource(source, { file = '<input>' } = {}) {
   }
 
   const loaded = contextualizeCanonical(
-    loadCanonicalGraphBody(body, { canonicalSource: source }),
+    loadCanonicalGraphBody(body, {
+      canonicalSource: source,
+      version: grammar.value.version,
+    }),
     file,
   )
   return loaded.ok ? { ...loaded, form: 'canonical' } : loaded

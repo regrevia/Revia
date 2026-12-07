@@ -19,6 +19,9 @@ import {
 test('project loader checks source surfaces and emits a root-independent DAG', async () => {
   const firstRoot = await createProject()
   const secondRoot = await createProject()
+  // A native toolchain lock is execution metadata, not a source module or a
+  // second graph authority. Its presence must not alter the reference graph.
+  await writeFile(join(firstRoot, 'project.lock.json'), '{}\n')
 
   const first = await loadProjectDirectory(firstRoot)
   const second = await loadProjectDirectory(secondRoot)

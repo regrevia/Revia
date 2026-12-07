@@ -42,8 +42,15 @@ sealed to a `re 0.1 compact` module, so the source CLI's
 `unsupported-module-surface-header`, and the native surface check rejects it
 with `native-project-module-surface-header-unsupported`. Verify the generated
 starter with `native/target/release/revia project-check <directory>` (exit `0`,
-`re.native-project-graph@0.1.0`). Do not rewrite its module header by hand: the
-pinned module digest then stops matching, and no reseal command ships.
+`re.native-project-graph@0.1.0`). After editing a module, run
+`native/target/release/revia project-reseal <directory>` to recompute both
+source-owned digests from the current module bytes and atomically replace the
+manifest. Reseal preserves interface and dependency declarations and other
+project metadata; it does not translate or execute the project, and it does not
+infer a new interface when an exported contract changes. The source CLI still
+rejects the generated `re 0.1 compact` starter as documented above. To pin the
+checker and optional registry bytes, use `project-lock` and
+`project-check --require-lock`; see [project toolchain lock](../docs/project-toolchain-lock.md).
 
 仓库内 `_template` 是可检查的项目起始项目。使用源码 CLI 的 `project-check --format json` 验证；
 包含 Agent 或业务事实的项目还可以使用 `project-translate`。native
@@ -56,8 +63,12 @@ pinned module digest then stops matching, and no reseal command ships.
 `unsupported-module-surface-header`，native surface check 也会以
 `native-project-module-surface-header-unsupported` 拒绝它。请用
 `native/target/release/revia project-check <directory>` 验证生成的起始项目（以 `0`
-退出，schema 为 `re.native-project-graph@0.1.0`）。不要手工改写它的模块头：固定的
-模块摘要随后会对不上，而当前不提供重新封存的命令。
+退出，schema 为 `re.native-project-graph@0.1.0`）。修改模块后，运行
+`native/target/release/revia project-reseal <directory>`，按当前模块字节重算两个源码摘要
+并原子替换清单。重封装保留接口、依赖声明和其他项目元数据，不执行翻译或运行，也不会
+在导出契约变化时推导新接口。源码 CLI 仍按上文边界拒绝生成的 `re 0.1 compact` 起始项目。
+使用 `project-lock` 与 `project-check --require-lock` 绑定 checker 与可选 registry 字节，见
+[项目工具链锁](../docs/project-toolchain-lock.md)。
 
 ## Command Evidence / 命令证据边界
 
@@ -66,6 +77,7 @@ pinned module digest then stops matching, and no reseal command ships.
 | `node src/cli/re.js project-check --format json` | Checked project graph and source authority |
 | `node src/cli/re.js project-translate` | Human-review projection for projects with Agent/business facts |
 | native `revia project-check` | Native project-manifest and module-surface check |
+| native `revia project-reseal` | Recompute source-owned pins and validate the candidate before replacing the manifest |
 | native `revia project-surface-check` | Native `re 1.0` module-surface authority check without translation |
 | native `revia project-test/build/run` | `project-test` reports an explicit module-surface boundary; build/run require versioned candidate contracts |
 
@@ -76,6 +88,7 @@ pinned module digest then stops matching, and no reseal command ships.
 | `node src/cli/re.js project-check --format json` | 检查项目图与源码 authority |
 | `node src/cli/re.js project-translate` | 面向含 Agent/业务事实项目的人类审阅投影 |
 | native `revia project-check` | native 项目 manifest 与 module surface 检查 |
+| native `revia project-reseal` | 重算源码 pin，候选校验通过后替换 manifest |
 | native `revia project-surface-check` | native `re 1.0` module surface authority 检查，不执行 translation |
 | native `revia project-test/build/run` | `project-test` 会明确报告 module-surface 边界；build/run 需要版本化候选契约 |
 

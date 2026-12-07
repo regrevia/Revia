@@ -23,6 +23,13 @@ import {
 } from '../host/json-output.js'
 import { serializeCanonicalGraph } from '../toolchain/canonical.js'
 import {
+  DEFINITION_CATALOG_SCHEMA,
+  DEFINITION_RESOLUTION_SCHEMA,
+  definitionCatalog,
+  resolveDefinitionByDigest,
+  serializeDefinitionValue,
+} from '../toolchain/definition-identity.js'
+import {
   buildSource,
   checkSource,
   auditSource,
@@ -56,9 +63,11 @@ const EXIT_USAGE = 64
 const EXIT_CHECK_FAILURE = 65
 const EXIT_HOST_FAULT = 70
 const CLI_USAGE = [
-  'Usage: re check [--format json | --write] <file.re>',
+  'Usage: re check [--format json [--repairs] [--explain] [--discarded-values] | --write] <file.re>',
   '       re audit --format json <file.re>',
   '       re build --out <dir> <file.re>',
+  '       re definition <file.re>',
+  '       re definition-resolve --digest <sha256> <file.re>',
   '       re manifest <file.re>',
   '       re patch --patch <patch.json> <file.re>',
   '       re profile <file.re>',
@@ -100,6 +109,7 @@ async function main(arguments_) {
     locale,
     limit,
     manifestFile,
+    definitionDigest,
     outDir,
     patchFile,
     programArguments,
@@ -108,6 +118,9 @@ async function main(arguments_) {
     runtimeReceipt,
     authorityPinFile,
     write,
+    explain,
+    repairs,
+    discardedValues,
   } = parsed
 
   if (command === 'project-check') {
@@ -184,6 +197,21 @@ async function main(arguments_) {
   try {
     sourceBytes = await readFile(file)
   } catch (error) {
+    if (command === 'definition' || command === 'definition-resolve') {
+      writeDefinitionFailure({
+        command,
+        diagnostics: [{
+          code: 'input-file-unreadable',
+          column: 1,
+          file,
+          line: 1,
+          reason: error.code ?? 'unknown-error',
+        }],
+        digest: definitionDigest,
+      })
+      process.exitCode = EXIT_CHECK_FAILURE
+      return
+    }
     if (command === 'run' && format === 'json') {
       process.stdout.write(
         serializeRunResult({
@@ -368,6 +396,15 @@ async function main(arguments_) {
     ? decodeUtf8Source(sourceBytes, { file })
     : { ok: true, value: null }
   if (!decoded.ok) {
+    if (command === 'definition' || command === 'definition-resolve') {
+      writeDefinitionFailure({
+        command,
+        diagnostics: decoded.diagnostics,
+        digest: definitionDigest,
+      })
+      process.exitCode = EXIT_CHECK_FAILURE
+      return
+    }
     writeSourceFailure({
       command,
       diagnostics: decoded.diagnostics,
@@ -536,6 +573,37 @@ async function main(arguments_) {
     return
   }
 
+  if (command === 'definition' || command === 'definition-resolve') {
+    const checked = checkSource(source, { file })
+    if (!checked.ok) {
+      process.stdout.write(serializeCheckResult({
+        diagnostics: checked.diagnostics,
+        file,
+        ok: false,
+      }))
+      process.exitCode = EXIT_CHECK_FAILURE
+      return
+    }
+    if (command === 'definition') {
+      process.stdout.write(serializeDefinitionValue({
+        definitions: definitionCatalog(checked.program).value,
+        ok: true,
+        schema: DEFINITION_CATALOG_SCHEMA,
+      }))
+      return
+    }
+    const resolved = resolveDefinitionByDigest(checked.program, definitionDigest)
+    process.stdout.write(serializeDefinitionValue({
+      definitions: resolved.ok ? resolved.value : [],
+      diagnostics: resolved.diagnostics ?? [],
+      digest: definitionDigest,
+      ok: resolved.ok,
+      schema: DEFINITION_RESOLUTION_SCHEMA,
+    }))
+    if (!resolved.ok) process.exitCode = EXIT_CHECK_FAILURE
+    return
+  }
+
   if (command === 'manifest') {
     const reviewed = reviewSource(source, { file })
     process.stdout.write(
@@ -580,13 +648,20 @@ async function main(arguments_) {
   }
 
   if (command === 'check') {
-    const checked = checkSource(source, { file })
+    const checked = checkSource(source, {
+      file,
+      includeDiscardedValues: discardedValues === true,
+      ...((repairs || explain)
+        ? { diagnosticGuidance: { explain: explain === true, repairs: repairs === true } }
+        : {}),
+    })
     if (format === 'json') {
       process.stdout.write(
         serializeCheckResult({
           diagnostics: checked.diagnostics,
           file,
           ok: checked.ok,
+          ...(discardedValues ? { discardedValues: checked.discarded_values } : {}),
         }),
       )
       if (!checked.ok) process.exitCode = EXIT_CHECK_FAILURE
@@ -689,7 +764,31 @@ async function main(arguments_) {
 
 function parseArguments(arguments_) {
   const [command, ...rest] = arguments_
-  if (!['audit', 'build', 'check', 'manifest', 'module-surface', 'patch', 'profile', 'project-check', 'project-projection', 'project-react', 'project-run', 'project-translate', 'review-index', 'run', 'translate', 'view'].includes(command)) return { ok: false }
+  if (!['audit', 'build', 'check', 'definition', 'definition-resolve', 'manifest', 'module-surface', 'patch', 'profile', 'project-check', 'project-projection', 'project-react', 'project-run', 'project-translate', 'review-index', 'run', 'translate', 'view'].includes(command)) return { ok: false }
+
+  if (command === 'definition-resolve') {
+    if (rest[0] !== '--digest' || rest.length !== 3) return { ok: false }
+    return {
+      command,
+      definitionDigest: rest[1],
+      file: rest[2],
+      format: 'json',
+      ok: true,
+      programArguments: [],
+      write: false,
+    }
+  }
+  if (command === 'definition') {
+    if (rest.length !== 1) return { ok: false }
+    return {
+      command,
+      file: rest[0],
+      format: 'json',
+      ok: true,
+      programArguments: [],
+      write: false,
+    }
+  }
 
   if (command === 'project-check') {
     if (rest.shift() !== '--format' || rest.shift() !== 'json') {
@@ -973,14 +1072,26 @@ function parseArguments(arguments_) {
     if (file === undefined || rest.length > 0) return { ok: false }
     return { command, file, format, locale, ok: true, programArguments: [], write }
   } else if (command === 'check') {
+    let explain = false
+    let repairs = false
+    let discardedValues = false
     if (rest[0] === '--format') {
       if (rest[1] !== 'json') return { ok: false }
       format = 'json'
       rest.splice(0, 2)
+      while (['--repairs', '--explain', '--discarded-values'].includes(rest[0])) {
+        const option = rest.shift()
+        if (option === '--repairs') repairs = true
+        else if (option === '--explain') explain = true
+        else discardedValues = true
+      }
     } else if (rest[0] === '--write') {
       write = true
       rest.shift()
     }
+    const file = rest.shift()
+    if (file === undefined || rest.length > 0) return { ok: false }
+    return { command, file, format, ok: true, programArguments: [], write, explain, repairs, discardedValues }
   }
   const file = rest.shift()
   if (file === undefined) return { ok: false }
@@ -1059,6 +1170,18 @@ function writeDiagnostics(diagnostics) {
     ].join(':')
     process.stderr.write(`${location}: ${diagnostic.code}${detailOf(diagnostic)}\n`)
   }
+}
+
+function writeDefinitionFailure({ command, diagnostics, digest }) {
+  process.stdout.write(serializeDefinitionValue({
+    definitions: [],
+    diagnostics,
+    ...(digest === undefined ? {} : { digest }),
+    ok: false,
+    schema: command === 'definition'
+      ? DEFINITION_CATALOG_SCHEMA
+      : DEFINITION_RESOLUTION_SCHEMA,
+  }))
 }
 
 function writeSourceFailure({

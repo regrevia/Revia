@@ -12,6 +12,12 @@ import {
   businessFunctionDigest,
   validateBusinessFunction,
 } from './business-function.js'
+import {
+  FUNCTION_EFFECT_DECLARATION_SCHEMA,
+  functionEffectDeclarationDigest,
+  functionEffectRequirementsContains,
+  validateFunctionEffectDeclaration,
+} from './function-effect-contract.js'
 import { validatePackageManifest } from './module-contract.js'
 import {
   taskContractDigest,
@@ -450,6 +456,9 @@ function bindSurface(surface, manifest, source, file, trustedModuleEntry = null)
     moduleName,
     source,
     file,
+    manifest,
+    trustedModuleEntry ?? moduleEntry,
+    review.value.capabilities,
   )
   if (!business.ok) return business
   const hasReviewFacts = surface.review.length > 0
@@ -475,7 +484,15 @@ function bindSurface(surface, manifest, source, file, trustedModuleEntry = null)
   }
 }
 
-function bindBusinessDeclarations(declarations, moduleName, source, file) {
+function bindBusinessDeclarations(
+  declarations,
+  moduleName,
+  source,
+  file,
+  manifest,
+  moduleEntry,
+  reviewCapabilities,
+) {
   const byKind = {
     agents: declarations.filter(({ kind }) => kind === 'agent-declaration'),
     functions: declarations.filter(({ kind }) => kind === 'function-declaration'),
@@ -536,8 +553,36 @@ function bindBusinessDeclarations(declarations, moduleName, source, file) {
   }
   const functionDeclarations = []
   for (const declaration of byKind.functions) {
-    const validated = validateBusinessFunction(declaration.value)
+    if (declaration.value.schema !== FUNCTION_EFFECT_DECLARATION_SCHEMA
+      && moduleEntry.interface.schema === 're.module-interface@0.2.0'
+      && moduleEntry.interface.exports.some(
+        (exported) => exported.name === declaration.value.name
+          && exported.effect_contract !== undefined,
+      )) {
+      return rejected(
+        'function-export-effect-contract-mismatch',
+        source,
+        declaration.name.start,
+        declaration.name.end,
+        file,
+        { export: declaration.value.name },
+      )
+    }
+    const effectContract = declaration.value.schema === FUNCTION_EFFECT_DECLARATION_SCHEMA
+    const validated = effectContract
+      ? validateFunctionEffectDeclaration(declaration.value)
+      : validateBusinessFunction(declaration.value)
     if (!validated.ok) {
+      if (effectContract) {
+        return rejected(
+          validated.diagnostics[0].code,
+          source,
+          declaration.name.start,
+          declaration.name.end,
+          file,
+          { contract_diagnostics: validated.diagnostics },
+        )
+      }
       return executionRejected(
         'invalid-module-function-declaration',
         declaration,
@@ -556,11 +601,65 @@ function bindBusinessDeclarations(declarations, moduleName, source, file) {
         file,
       )
     }
+    if (!effectContract && moduleEntry.interface.schema === 're.module-interface@0.2.0'
+      && moduleEntry.interface.exports.some(
+        (exported) => exported.name === validated.value.name
+          && exported.effect_contract !== undefined,
+      )) {
+      return rejected(
+        'function-export-effect-contract-mismatch',
+        source,
+        declaration.name.start,
+        declaration.name.end,
+        file,
+        { export: validated.value.name },
+      )
+    }
+    if (effectContract) {
+      const exported = moduleEntry.interface.exports.find(
+        ({ name }) => name === validated.value.name,
+      )
+      if (exported === undefined
+        || exported.kind !== 'function'
+        || exported.contract_digest !== validated.value.interface_digest
+        || canonicalJson(exported.effect_contract) !== canonicalJson(validated.value.interface)) {
+        return rejected(
+          'function-export-effect-contract-mismatch',
+          source,
+          declaration.name.start,
+          declaration.name.end,
+          file,
+          { export: validated.value.name },
+        )
+      }
+      const binding = checkFunctionReviewBindings(validated.value, reviewCapabilities)
+      if (binding !== null) {
+        return rejected(binding.code, source, declaration.name.start, declaration.name.end, file, binding)
+      }
+    }
     functionDeclarations.push({
       declaration: validated.value,
-      declaration_digest: businessFunctionDigest(declaration.value),
+      declaration_digest: effectContract
+        ? validated.value.declaration_digest
+        : businessFunctionDigest(declaration.value),
+      ...(effectContract ? {
+        interface: validated.value.interface,
+        interface_digest: validated.value.interface_digest,
+      } : {}),
       name: declaration.name.value,
     })
+  }
+  const callBoundary = checkFunctionCallCeilings(functionDeclarations, manifest)
+  if (callBoundary !== null) {
+    const declaration = byKind.functions.find(({ name }) => name.value === callBoundary.caller)
+    return rejected(
+      callBoundary.code,
+      source,
+      declaration?.name.start ?? 0,
+      declaration?.name.end ?? 0,
+      file,
+      callBoundary,
+    )
   }
   const agentDeclarations = []
   for (const declaration of byKind.agents) {
@@ -867,6 +966,99 @@ function bindReviewFacts(declarations, moduleName, source, file) {
       })).sort((left, right) => compareReview(left, right)),
     },
   }
+}
+
+function checkFunctionReviewBindings(declaration, capabilities) {
+  for (const call of declaration.body.capability_calls) {
+    const review = capabilities.filter(({ uid }) => uid === call.node_uid)
+    if (review.length !== 1
+      || review[0].member !== call.capability.member
+      || review[0].reference !== call.capability.reference
+      || call.capability.instance !== `@${review[0].instance.split('.').at(-1)}`) {
+      return {
+        call: call.id,
+        code: 'function-capability-review-mismatch',
+        node_uid: call.node_uid,
+      }
+    }
+  }
+  return null
+}
+
+function effectContractForCall(caller, callee, local, manifest) {
+  const localDeclaration = local.get(callee)
+  if (localDeclaration?.interface !== undefined) return localDeclaration.interface
+  const separator = callee.lastIndexOf('.')
+  const targetModule = callee.slice(0, separator)
+  const targetExport = callee.slice(separator + 1)
+  const callerEntry = manifest.modules.find(({ name }) => name === caller.declaration.module)
+  const dependency = callerEntry?.interface.dependencies.find(
+    (candidate) => candidate.module === targetModule,
+  )
+  if (dependency === undefined) {
+    return manifest.modules.find(({ name }) => name === targetModule)
+      ?.interface.exports.find(({ name }) => name === targetExport)?.effect_contract
+  }
+  if (dependency.scope === 'external') {
+    return (manifest.external_interfaces ?? [])
+      .find(({ module, package_digest }) =>
+        module === targetModule && package_digest === dependency.package_digest)
+      ?.interface.exports.find(({ name }) => name === targetExport)?.effect_contract
+  }
+  if (dependency.scope === 'package') {
+    return manifest.modules.find(({ name }) => name === targetModule)
+      ?.interface.exports.find(({ name }) => name === targetExport)?.effect_contract
+  }
+  return undefined
+}
+
+function checkFunctionCallCeilings(declarations, manifest) {
+  const local = new Map(declarations.map((entry) => [entry.name, entry]))
+  const graph = new Map()
+  for (const entry of declarations) {
+    if (entry.interface === undefined) continue
+    graph.set(entry.name, entry.declaration.body.calls)
+    for (const callee of entry.declaration.body.calls) {
+      const target = effectContractForCall(entry, callee, local, manifest)
+      if (target === undefined) {
+        return {
+          caller: entry.name,
+          code: 'function-call-contract-missing',
+          callee,
+        }
+      }
+      if (!functionEffectRequirementsContains(entry.interface.requires, target.requires)) {
+        return {
+          caller: entry.name,
+          code: 'function-call-effect-contract-exceeded',
+          callee,
+        }
+      }
+    }
+  }
+  const visited = new Set()
+  const visiting = new Set()
+  function visit(caller) {
+    if (visited.has(caller)) return null
+    if (visiting.has(caller)) return caller
+    visiting.add(caller)
+    for (const callee of graph.get(caller) ?? []) {
+      const cycle = visit(callee)
+      if (cycle !== null) return cycle
+    }
+    visiting.delete(caller)
+    visited.add(caller)
+    return null
+  }
+  for (const caller of graph.keys()) {
+    const cycle = visit(caller)
+    if (cycle !== null) return { caller, code: 'function-call-cycle', callee: cycle }
+  }
+  return null
+}
+
+export function checkProjectFunctionCallCeilings(declarations, manifest) {
+  return checkFunctionCallCeilings(declarations, manifest)
 }
 
 function compareReview(left, right) {

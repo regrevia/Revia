@@ -14,7 +14,10 @@ import {
   packageManifestDigest,
   validatePackageManifest,
 } from './module-contract.js'
-import { lowerValidatedModuleSurface } from './module-surface.js'
+import {
+  checkProjectFunctionCallCeilings,
+  lowerValidatedModuleSurface,
+} from './module-surface.js'
 import { canonicalizeValue } from './type-contract.js'
 
 const SCHEMA = 're.project-manifest@0.1.0'
@@ -64,6 +67,7 @@ export async function loadProjectDirectory(rootDirectory) {
     'README.md',
     'HANDOFF.md',
     'interface-routes.json',
+    'project.lock.json',
   ])
   for (const entry of manifest.modules) {
     const filePath = resolve(root, entry.path)
@@ -228,6 +232,29 @@ export async function loadProjectDirectory(rootDirectory) {
     surfaces.set(entry.name, surface.value)
   }
 
+  const callBoundary = checkProjectFunctionCallCeilings(
+    [...surfaces.values()].flatMap((surface) => surface.function_declarations ?? []),
+    manifest.package_manifest,
+  )
+  if (callBoundary !== null) diagnostics.push(callBoundary)
+
+  for (const surface of surfaces.values()) {
+    for (const function_ of surface.function_declarations ?? []) {
+      if (function_.interface === undefined) continue
+      for (const capability of function_.interface.requires.capabilities) {
+        if (!(manifest.allowed_capabilities ?? []).includes(capability.reference)) {
+          diagnostics.push({
+            code: 'function-capability-not-project-allowed',
+            function: function_.name,
+            member: capability.member,
+            module: function_.interface.module,
+            reference: capability.reference,
+          })
+        }
+      }
+    }
+  }
+
   const sourceAgents = [...surfaces.values()].flatMap(
     ({ agent_declarations: values = [] }) => values,
   )
@@ -296,6 +323,7 @@ export async function loadProjectDirectory(rootDirectory) {
     manifest.allowed_capabilities,
     manifest.resources,
     diagnostics,
+    manifest.package_manifest,
   )
   validateSourceExecutionContracts(
     modules,
@@ -340,6 +368,7 @@ function validateSourceBusinessDeclarations(
   allowedCapabilities,
   resources,
   diagnostics,
+  packageManifest,
 ) {
   const typesByName = new Map()
   const typesByDigest = new Map()
@@ -396,6 +425,19 @@ function validateSourceBusinessDeclarations(
           })
         }
       }
+    }
+  }
+  for (const external of packageManifest.external_interfaces ?? []) {
+    for (const exported of external.interface.exports ?? []) {
+      if (exported.effect_contract === undefined) continue
+      const name = `${external.module}.${exported.name}`
+      functions.set(name, {
+        name,
+        declaration: {
+          ...exported.effect_contract,
+          body: { calls: [] },
+        },
+      })
     }
   }
   const agentNames = new Set()

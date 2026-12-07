@@ -752,9 +752,9 @@ function normalizeParRegion(regionInput) {
     branchIds.add(normalized.id)
     return normalized
   }).sort(compareId)
-  const handles = normalizeHandles(regionInput.handles, branchIds)
+  const handles = normalizeHandles(regionInput.handles, branchIds, regionInput.id)
   validateBranchIdentities(branches)
-  validateHandleUses(handles, branches)
+  validateHandleUses(handles, branches, regionInput.id)
   validateResourceConflicts(branches)
   return {
     branches,
@@ -973,7 +973,7 @@ function orderEffects(branch, effects, effectIds) {
   return ordered.map(({ after: _after, ...effect }) => effect)
 }
 
-function normalizeHandles(input, branchIds) {
+function normalizeHandles(input, branchIds, ownerRegion) {
   if (!Array.isArray(input)) fail('invalid-resource-handle-set')
   const handles = new Map()
   for (const handle of input) {
@@ -990,17 +990,41 @@ function normalizeHandles(input, branchIds) {
     if (usedBy.some((branch) => !branchIds.has(branch))) {
       fail('resource-handle-user-not-found', { handle: handle.id })
     }
-    if (handle.escapes !== false) fail('child-resource-escape', { handle: handle.id })
+    if (handle.owner !== 'parent' && handle.escapes !== false) {
+      fail('child-resource-escape', {
+        handle: handle.id,
+        owner: handle.owner,
+        owner_region: ownerRegion,
+        illegal_use: { kind: 'region-exit', region: ownerRegion },
+      })
+    }
     if (handle.owner === 'parent') {
-      if (handle.closed_by !== null) fail('parent-resource-closed-by-child', { handle: handle.id })
+      if (typeof handle.escapes !== 'boolean') fail('invalid-resource-handle', {
+        handle: handle.id,
+      })
+      if (handle.closed_by !== null) fail('parent-resource-closed-by-child', {
+        handle: handle.id,
+        owner: handle.owner,
+        owner_region: ownerRegion,
+        branch: handle.closed_by,
+      })
     } else {
-      if (!same(usedBy, [handle.owner]) || handle.closed_by !== handle.owner) {
-        fail('child-resource-lifetime-violation', { handle: handle.id })
+      if (usedBy.some((branch) => branch !== handle.owner)
+        || handle.closed_by !== handle.owner) {
+        fail('child-resource-lifetime-violation', {
+          handle: handle.id,
+          owner: handle.owner,
+          owner_region: ownerRegion,
+          illegal_use: {
+            branches: usedBy.filter((branch) => branch !== handle.owner),
+            closed_by: handle.closed_by,
+          },
+        })
       }
     }
     handles.set(handle.id, {
       closed_by: handle.closed_by,
-      escapes: false,
+      escapes: handle.owner === 'parent' ? handle.escapes : false,
       id: handle.id,
       owner: handle.owner,
       used_by: usedBy,
@@ -1009,7 +1033,7 @@ function normalizeHandles(input, branchIds) {
   return handles
 }
 
-function validateHandleUses(handles, branches) {
+function validateHandleUses(handles, branches, ownerRegion) {
   const actualUsers = new Map([...handles.keys()].map((id) => [id, new Set()]))
   for (const branch of branches) {
     for (const effect of branch.effects) {
@@ -1020,7 +1044,13 @@ function validateHandleUses(handles, branches) {
           fail('resource-handle-not-found', { effect: effect.id, handle: access.handle })
         }
         if (!handle.used_by.includes(branch.id)) {
-          fail('undeclared-resource-handle-use', { branch: branch.id, handle: access.handle })
+          fail('undeclared-resource-handle-use', {
+            branch: branch.id,
+            effect: effect.id,
+            handle: access.handle,
+            owner: handle.owner,
+            owner_region: ownerRegion,
+          })
         }
         actualUsers.get(access.handle).add(branch.id)
       }
@@ -1028,7 +1058,13 @@ function validateHandleUses(handles, branches) {
   }
   for (const handle of handles.values()) {
     if (!same([...actualUsers.get(handle.id)].sort(compareText), handle.used_by)) {
-      fail('resource-handle-use-mismatch', { handle: handle.id })
+      fail('resource-handle-use-mismatch', {
+        handle: handle.id,
+        owner: handle.owner,
+        owner_region: ownerRegion,
+        declared: handle.used_by,
+        actual: [...actualUsers.get(handle.id)].sort(compareText),
+      })
     }
   }
 }

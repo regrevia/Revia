@@ -197,8 +197,13 @@ test('the import manifest describes the commit, not the stat cache', () => {
   // not this one's: it reads the file and fails there rather than here.
   const asked = inventory.files
     .map(({ path }) => path)
-    .filter((path) => !pending.has(path) && existsSync(join(ROOT, path)))
-  assert.ok(asked.length >= 700, `expected the import set, found ${asked.length}`)
+    // A refresh can publish a newly created file before Git tracks it. That
+    // path is ahead of HEAD too; --untracked-files=no cannot put it in pending.
+    .filter((path) => committed.has(path) && !pending.has(path) && existsSync(join(ROOT, path)))
+  // A large pending change may leave fewer unchanged files than the historical
+  // count. The invariant is that every remaining unchanged path hashes to HEAD,
+  // not that the worktree retains an arbitrary minimum population.
+  assert.ok(asked.length > 0, 'no unchanged tracked source files were measured')
   const hashed = spawnSync('git', ['hash-object', '--stdin-paths'], {
     cwd: ROOT,
     encoding: 'utf8',

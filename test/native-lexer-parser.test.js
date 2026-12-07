@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
@@ -10,10 +10,12 @@ import test from 'node:test'
 import { parseExecutableGrammar } from '../src/toolchain/executable-grammar.js'
 import { tokenizeCompactSource } from '../src/toolchain/compact-lexer.js'
 import { parseProgram } from '../src/toolchain/parser.js'
+import { nativeBinaryState } from './native-binary-staleness.js'
 import {
-  nativeBinaryState,
-  recordNativeBuildInputs,
-} from './native-binary-staleness.js'
+  beginBuildInputTransaction,
+  cancelBuildInputTransaction,
+  recordBuildInputFingerprint,
+} from './native-build-input.js'
 
 const ROOT = resolve(new URL('..', import.meta.url).pathname)
 const NATIVE_ROOT = join(ROOT, 'native')
@@ -392,11 +394,14 @@ function ensureNativeBinary() {
   const decided = nativeBinaryState(NATIVE_BINARY, NATIVE_ROOT)
   if (decided.state === 'fresh') return
   process.stderr.write(`revia build: rebuilding ${NATIVE_BINARY} (${decided.reason})\n`)
+  cancelBuildInputTransaction(NATIVE_BINARY)
+  rmSync(NATIVE_BINARY, { force: true })
+  const transaction = beginBuildInputTransaction(NATIVE_BINARY, NATIVE_ROOT)
   execFileSync('cargo', ['build', '--workspace', '--offline'], {
     cwd: NATIVE_ROOT,
     env: { ...process.env, CARGO_INCREMENTAL: '0' },
   })
-  recordNativeBuildInputs(NATIVE_BINARY, NATIVE_ROOT)
+  recordBuildInputFingerprint(NATIVE_BINARY, NATIVE_ROOT, { transaction })
 }
 
 function dependencyLinesForScan(output, platform, binaryPath) {
@@ -538,11 +543,14 @@ function ensureNativeConformanceBinary() {
   process.stderr.write(
     `revia build: rebuilding ${NATIVE_CONFORMANCE_BINARY} (${decided.reason})\n`,
   )
+  cancelBuildInputTransaction(NATIVE_CONFORMANCE_BINARY)
+  rmSync(NATIVE_CONFORMANCE_BINARY, { force: true })
+  const transaction = beginBuildInputTransaction(NATIVE_CONFORMANCE_BINARY, NATIVE_ROOT)
   execFileSync('cargo', ['build', '--workspace', '--offline'], {
     cwd: NATIVE_ROOT,
     env: { ...process.env, CARGO_INCREMENTAL: '0' },
   })
-  recordNativeBuildInputs(NATIVE_CONFORMANCE_BINARY, NATIVE_ROOT)
+  recordBuildInputFingerprint(NATIVE_CONFORMANCE_BINARY, NATIVE_ROOT, { transaction })
 }
 
 const NATIVE_RUN_TIMEOUT_MS = 120000

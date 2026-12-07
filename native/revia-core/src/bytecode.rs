@@ -14,7 +14,12 @@ pub const NATIVE_BYTECODE_SCHEMA: &str = "re.native-bytecode-artifact@0.1.0";
 pub const NATIVE_BYTECODE_PROFILE: &str = "re.native-bytecode@0.1.0";
 pub const NATIVE_BYTECODE_RELEASE: &str = "re.native-bytecode-release@0.1.0";
 pub const NATIVE_BYTECODE_TRANSLATOR: &str = "re.native-bytecode-translator@0.1.0";
+pub const NATIVE_BYTECODE_SCHEMA_02: &str = "re.native-bytecode-artifact@0.2.0";
+pub const NATIVE_BYTECODE_PROFILE_02: &str = "re.native-bytecode@0.2.0";
+pub const NATIVE_BYTECODE_RELEASE_02: &str = "re.native-bytecode-release@0.2.0";
+pub const NATIVE_BYTECODE_TRANSLATOR_02: &str = "re.native-bytecode-translator@0.2.0";
 const HEADER: &str = "re 0.1 bytecode";
+const HEADER_02: &str = "re 0.2 bytecode";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BytecodeLiteral {
@@ -24,9 +29,16 @@ pub struct BytecodeLiteral {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BytecodeResultBinding {
+    pub variant: String,
+    pub alias: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BytecodeArgument {
     pub name: String,
     pub literal: usize,
+    pub result: Option<BytecodeResultBinding>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,9 +54,16 @@ pub enum BytecodeInstruction {
         source: u16,
         ok: usize,
         err: usize,
+        ok_binding: Option<String>,
+        err_binding: Option<String>,
     },
     ReturnStatus {
         code_literal: usize,
+    },
+    ReturnCapabilityStatus {
+        source: u16,
+        ok_code: u8,
+        err_code: u8,
     },
 }
 
@@ -99,7 +118,8 @@ pub fn serialize_bytecode_artifact(artifact: &BytecodeArtifact) -> Result<String
 }
 
 pub fn load_bytecode_artifact(source: &str) -> Result<BytecodeArtifact, GraphError> {
-    if !source.starts_with(&format!("{HEADER}\n")) {
+    if !source.starts_with(&format!("{HEADER}\n")) && !source.starts_with(&format!("{HEADER_02}\n"))
+    {
         return Err(GraphError::new("bytecode-header-invalid"));
     }
     if !source.ends_with('\n') {
@@ -215,19 +235,28 @@ fn translate_checked(graph: &Graph, revision: &str) -> Result<BytecodeArtifact, 
             return Err(GraphError::new("bytecode-capability-call-required"));
         }
     };
+    let ok_uid = returned
+        .branches
+        .iter()
+        .find(|branch| branch.variant == "ok")
+        .map(|branch| branch.uid.clone())
+        .ok_or_else(|| GraphError::new("bytecode-control-shape-unsupported"))?;
     let mut branches = BTreeMap::new();
     for branch in &returned.branches {
         if branches
-            .insert(branch.variant.clone(), &branch.value)
+            .insert(
+                branch.variant.clone(),
+                (&branch.value, branch.binding.clone()),
+            )
             .is_some()
         {
             return Err(GraphError::new("bytecode-control-shape-unsupported"));
         }
     }
-    let ok = branches
+    let (ok, ok_binding) = branches
         .remove("ok")
         .ok_or_else(|| GraphError::new("bytecode-control-shape-unsupported"))?;
-    let err = branches
+    let (err, err_binding) = branches
         .remove("err")
         .ok_or_else(|| GraphError::new("bytecode-control-shape-unsupported"))?;
     if !branches.is_empty() {
@@ -248,10 +277,20 @@ fn translate_checked(graph: &Graph, revision: &str) -> Result<BytecodeArtifact, 
         .enumerate()
         .map(|(index, literal)| (literal.uid.as_str(), index))
         .collect::<BTreeMap<_, _>>();
-    let invocation_arguments = compile_arguments(invocation, &literal_index)?;
-    let ok_literal = process_status_literal(ok)?;
+    let invocation_arguments = compile_arguments(invocation, &literal_index, None)?;
     let err_literal = process_status_literal(err)?;
-    let instructions = vec![
+    let output_call = matches!(
+        &ok.target,
+        Target::CapabilityMember { schema_reference, member, .. }
+            if schema_reference == "process.stdout@0.1.0" && member == "write"
+    );
+    let use_output_status = graph.version == "0.2" && output_call;
+    let ok_literal = if use_output_status {
+        None
+    } else {
+        Some(process_status_literal(ok)?)
+    };
+    let mut instructions = vec![
         BytecodeInstruction::InvokeCapability {
             destination: 0,
             instance: capability.0,
@@ -262,26 +301,74 @@ fn translate_checked(graph: &Graph, revision: &str) -> Result<BytecodeArtifact, 
         BytecodeInstruction::BranchResult {
             source: 0,
             ok: 2,
-            err: 3,
-        },
-        BytecodeInstruction::ReturnStatus {
-            code_literal: literal_index
-                .get(ok_literal)
-                .copied()
-                .ok_or_else(|| GraphError::new("bytecode-literal-missing"))?,
-        },
-        BytecodeInstruction::ReturnStatus {
-            code_literal: literal_index
-                .get(err_literal)
-                .copied()
-                .ok_or_else(|| GraphError::new("bytecode-literal-missing"))?,
+            err: if use_output_status { 4 } else { 3 },
+            ok_binding: ok_binding.clone(),
+            err_binding: err_binding.clone(),
         },
     ];
+    if use_output_status {
+        let Target::CapabilityMember {
+            instance, member, ..
+        } = &ok.target
+        else {
+            unreachable!()
+        };
+        instructions.push(BytecodeInstruction::InvokeCapability {
+            destination: 1,
+            instance: instance.clone(),
+            member: member.clone(),
+            invocation_id: ok.uid.clone(),
+            arguments: compile_arguments(
+                ok,
+                &literal_index,
+                Some((
+                    ok_uid.as_str(),
+                    ok_binding.as_deref().unwrap_or_default(),
+                    "ok",
+                )),
+            )?,
+        });
+        instructions.push(BytecodeInstruction::ReturnCapabilityStatus {
+            source: 1,
+            ok_code: 0,
+            err_code: 1,
+        });
+    } else {
+        instructions.push(BytecodeInstruction::ReturnStatus {
+            code_literal: literal_index
+                .get(ok_literal.unwrap_or_default())
+                .copied()
+                .ok_or_else(|| GraphError::new("bytecode-literal-missing"))?,
+        });
+    }
+    instructions.push(BytecodeInstruction::ReturnStatus {
+        code_literal: literal_index
+            .get(err_literal)
+            .copied()
+            .ok_or_else(|| GraphError::new("bytecode-literal-missing"))?,
+    });
+    let version_02 = graph.version == "0.2";
     let mut artifact = BytecodeArtifact {
-        schema: NATIVE_BYTECODE_SCHEMA.to_owned(),
-        profile: NATIVE_BYTECODE_PROFILE.to_owned(),
-        release: NATIVE_BYTECODE_RELEASE.to_owned(),
-        translator: NATIVE_BYTECODE_TRANSLATOR.to_owned(),
+        schema: if version_02 {
+            NATIVE_BYTECODE_SCHEMA_02.to_owned()
+        } else {
+            NATIVE_BYTECODE_SCHEMA.to_owned()
+        },
+        profile: if version_02 {
+            NATIVE_BYTECODE_PROFILE_02.to_owned()
+        } else {
+            NATIVE_BYTECODE_PROFILE.to_owned()
+        },
+        release: if version_02 {
+            NATIVE_BYTECODE_RELEASE_02.to_owned()
+        } else {
+            NATIVE_BYTECODE_RELEASE.to_owned()
+        },
+        translator: if version_02 {
+            NATIVE_BYTECODE_TRANSLATOR_02.to_owned()
+        } else {
+            NATIVE_BYTECODE_TRANSLATOR.to_owned()
+        },
         graph_revision: revision.to_owned(),
         canonical_graph_sha256: revision.to_owned(),
         literals,
@@ -306,18 +393,32 @@ fn validate_graph_shape(graph: &Graph) -> Result<(), GraphError> {
 fn compile_arguments(
     call: &Call,
     literal_index: &BTreeMap<&str, usize>,
+    binding: Option<(&str, &str, &str)>,
 ) -> Result<Vec<BytecodeArgument>, GraphError> {
     let mut arguments = call.arguments.clone();
     arguments.sort_by(|left, right| left.name.as_bytes().cmp(right.name.as_bytes()));
     arguments
         .into_iter()
         .map(|argument: Argument| {
+            if let Some((uid, alias, variant)) = binding
+                && argument.endpoint == uid
+            {
+                return Ok(BytecodeArgument {
+                    name: argument.name,
+                    literal: usize::MAX,
+                    result: Some(BytecodeResultBinding {
+                        variant: variant.to_owned(),
+                        alias: alias.to_owned(),
+                    }),
+                });
+            }
             Ok(BytecodeArgument {
                 name: argument.name,
                 literal: literal_index
                     .get(argument.endpoint.as_str())
                     .copied()
                     .ok_or_else(|| GraphError::new("bytecode-literal-missing"))?,
+                result: None,
             })
         })
         .collect()
@@ -342,8 +443,13 @@ fn process_status_literal(call: &Call) -> Result<&str, GraphError> {
 
 fn serialize_without_digest(artifact: &BytecodeArtifact) -> Result<String, GraphError> {
     validate_artifact_shape(artifact)?;
+    let header = if artifact.schema == NATIVE_BYTECODE_SCHEMA_02 {
+        HEADER_02
+    } else {
+        HEADER
+    };
     let mut lines = vec![
-        HEADER.to_owned(),
+        header.to_owned(),
         format!("schema {}", artifact.schema),
         format!("profile {}", artifact.profile),
         format!("release {}", artifact.release),
@@ -372,7 +478,17 @@ fn serialize_without_digest(artifact: &BytecodeArtifact) -> Result<String, Graph
             } => {
                 let args = arguments
                     .iter()
-                    .map(|argument| format!("{}:{}", argument.name, argument.literal))
+                    .map(|argument| {
+                        argument.result.as_ref().map_or_else(
+                            || format!("{}:{}", argument.name, argument.literal),
+                            |result| {
+                                format!(
+                                    "{}=result:{}:{}",
+                                    argument.name, result.variant, result.alias
+                                )
+                            },
+                        )
+                    })
                     .collect::<Vec<_>>()
                     .join(",");
                 lines.push(format!(
@@ -382,9 +498,30 @@ fn serialize_without_digest(artifact: &BytecodeArtifact) -> Result<String, Graph
                     quote(invocation_id),
                 ));
             }
-            BytecodeInstruction::BranchResult { source, ok, err } => {
+            BytecodeInstruction::BranchResult {
+                source,
+                ok,
+                err,
+                ok_binding,
+                err_binding,
+            } => {
+                let mut line =
+                    format!("instruction {index} branch-result source={source} ok={ok} err={err}");
+                if let Some(alias) = ok_binding {
+                    line.push_str(&format!(" ok_binding={alias}"));
+                }
+                if let Some(alias) = err_binding {
+                    line.push_str(&format!(" err_binding={alias}"));
+                }
+                lines.push(line);
+            }
+            BytecodeInstruction::ReturnCapabilityStatus {
+                source,
+                ok_code,
+                err_code,
+            } => {
                 lines.push(format!(
-                    "instruction {index} branch-result source={source} ok={ok} err={err}"
+                    "instruction {index} return-capability-status source={source} ok_code={ok_code} err_code={err_code}"
                 ));
             }
             BytecodeInstruction::ReturnStatus { code_literal } => {
@@ -398,16 +535,33 @@ fn serialize_without_digest(artifact: &BytecodeArtifact) -> Result<String, Graph
 }
 
 fn validate_artifact_shape(artifact: &BytecodeArtifact) -> Result<(), GraphError> {
-    if artifact.schema != NATIVE_BYTECODE_SCHEMA {
-        return Err(GraphError::new("bytecode-schema-mismatch"));
-    }
-    if artifact.profile != NATIVE_BYTECODE_PROFILE {
+    let version_02 = match artifact.schema.as_str() {
+        NATIVE_BYTECODE_SCHEMA => false,
+        NATIVE_BYTECODE_SCHEMA_02 => true,
+        _ => return Err(GraphError::new("bytecode-schema-mismatch")),
+    };
+    let expected_profile = if version_02 {
+        NATIVE_BYTECODE_PROFILE_02
+    } else {
+        NATIVE_BYTECODE_PROFILE
+    };
+    let expected_release = if version_02 {
+        NATIVE_BYTECODE_RELEASE_02
+    } else {
+        NATIVE_BYTECODE_RELEASE
+    };
+    let expected_translator = if version_02 {
+        NATIVE_BYTECODE_TRANSLATOR_02
+    } else {
+        NATIVE_BYTECODE_TRANSLATOR
+    };
+    if artifact.profile != expected_profile {
         return Err(GraphError::new("bytecode-profile-mismatch"));
     }
-    if artifact.release != NATIVE_BYTECODE_RELEASE {
+    if artifact.release != expected_release {
         return Err(GraphError::new("bytecode-release-mismatch"));
     }
-    if artifact.translator != NATIVE_BYTECODE_TRANSLATOR {
+    if artifact.translator != expected_translator {
         return Err(GraphError::new("bytecode-translator-mismatch"));
     }
     if !valid_digest(&artifact.graph_revision)
@@ -415,7 +569,9 @@ fn validate_artifact_shape(artifact: &BytecodeArtifact) -> Result<(), GraphError
     {
         return Err(GraphError::new("bytecode-graph-revision-invalid"));
     }
-    if artifact.literals.is_empty() || artifact.instructions.len() != 4 {
+    if artifact.literals.is_empty()
+        || (artifact.instructions.len() != 4 && !(version_02 && artifact.instructions.len() == 5))
+    {
         return Err(GraphError::new("bytecode-shape-unsupported"));
     }
     let mut previous = None;
@@ -432,7 +588,7 @@ fn validate_artifact_shape(artifact: &BytecodeArtifact) -> Result<(), GraphError
         }
         previous = Some(literal.uid.as_str());
     }
-    if !matches!(
+    let valid_instruction_shape = matches!(
         artifact.instructions.as_slice(),
         [
             BytecodeInstruction::InvokeCapability { .. },
@@ -440,7 +596,18 @@ fn validate_artifact_shape(artifact: &BytecodeArtifact) -> Result<(), GraphError
             BytecodeInstruction::ReturnStatus { .. },
             BytecodeInstruction::ReturnStatus { .. }
         ]
-    ) {
+    ) || (version_02
+        && matches!(
+            artifact.instructions.as_slice(),
+            [
+                BytecodeInstruction::InvokeCapability { .. },
+                BytecodeInstruction::BranchResult { .. },
+                BytecodeInstruction::InvokeCapability { .. },
+                BytecodeInstruction::ReturnCapabilityStatus { .. },
+                BytecodeInstruction::ReturnStatus { .. }
+            ]
+        ));
+    if !valid_instruction_shape {
         return Err(GraphError::new("bytecode-opcode-invalid"));
     }
     match &artifact.instructions[0] {
@@ -454,23 +621,94 @@ fn validate_artifact_shape(artifact: &BytecodeArtifact) -> Result<(), GraphError
             && instance.starts_with('@')
             && !member.is_empty()
             && valid_uid(invocation_id)
-            && arguments_valid(arguments, &artifact.literals) => {}
+            && arguments_valid(arguments, &artifact.literals, version_02) => {}
         BytecodeInstruction::InvokeCapability { destination, .. } if *destination != 0 => {
             return Err(GraphError::new("bytecode-register-invalid"));
         }
         _ => return Err(GraphError::new("bytecode-opcode-invalid")),
     }
-    match artifact.instructions[1] {
-        BytecodeInstruction::BranchResult { source, .. } if source != 0 => {
+    match &artifact.instructions[1] {
+        BytecodeInstruction::BranchResult { source, .. } if *source != 0 => {
             return Err(GraphError::new("bytecode-register-invalid"));
         }
-        BytecodeInstruction::BranchResult { ok, err, .. } if ok != 2 || err != 3 => {
-            return Err(GraphError::new("bytecode-jump-invalid"));
+        BytecodeInstruction::BranchResult {
+            ok,
+            err,
+            ok_binding,
+            err_binding,
+            ..
+        } => {
+            if ok == err
+                || *ok >= artifact.instructions.len()
+                || *err >= artifact.instructions.len()
+            {
+                return Err(GraphError::new("bytecode-jump-invalid"));
+            }
+            if (!version_02 && (*ok != 2 || *err != 3))
+                || (version_02 && artifact.instructions.len() == 5 && (*ok != 2 || *err != 4))
+                || (version_02 && artifact.instructions.len() == 4 && (*ok != 2 || *err != 3))
+            {
+                return Err(GraphError::new("bytecode-jump-invalid"));
+            }
+            if !version_02 && (ok_binding.is_some() || err_binding.is_some()) {
+                return Err(GraphError::new("bytecode-result-binding-unsupported"));
+            }
+            if version_02
+                && ((artifact.instructions.len() == 5 && err_binding.is_some())
+                    || (artifact.instructions.len() == 4
+                        && (ok_binding.is_some() || err_binding.is_some())))
+            {
+                return Err(GraphError::new("bytecode-result-binding-unused"));
+            }
+            for binding in [ok_binding, err_binding].into_iter().flatten() {
+                if !valid_result_alias(binding) {
+                    return Err(GraphError::new("bytecode-result-binding-invalid"));
+                }
+            }
         }
-        BytecodeInstruction::BranchResult { .. } => {}
         _ => return Err(GraphError::new("bytecode-opcode-invalid")),
     }
-    for instruction in &artifact.instructions[2..] {
+    if version_02 && artifact.instructions.len() == 5 {
+        let BytecodeInstruction::InvokeCapability {
+            destination,
+            arguments,
+            ..
+        } = &artifact.instructions[2]
+        else {
+            return Err(GraphError::new("bytecode-opcode-invalid"));
+        };
+        if *destination != 1 || !arguments_valid(arguments, &artifact.literals, true) {
+            return Err(GraphError::new("bytecode-register-invalid"));
+        }
+        if !matches!(
+            artifact.instructions[3],
+            BytecodeInstruction::ReturnCapabilityStatus {
+                source: 1,
+                ok_code: 0,
+                err_code: 1,
+            }
+        ) {
+            return Err(GraphError::new("bytecode-opcode-invalid"));
+        }
+        let BytecodeInstruction::BranchResult { ok_binding, .. } = &artifact.instructions[1] else {
+            unreachable!()
+        };
+        validate_result_bindings(arguments, ok_binding.as_deref(), "ok")?;
+        validate_result_bindings(
+            match &artifact.instructions[0] {
+                BytecodeInstruction::InvokeCapability { arguments, .. } => arguments,
+                _ => unreachable!(),
+            },
+            None,
+            "err",
+        )?;
+    }
+    let status_instructions = if version_02 && artifact.instructions.len() == 5 {
+        &artifact.instructions[4..]
+    } else {
+        &artifact.instructions[2..]
+    };
+    for instruction in status_instructions {
         let BytecodeInstruction::ReturnStatus { code_literal } = instruction else {
             return Err(GraphError::new("bytecode-opcode-invalid"));
         };
@@ -484,15 +722,56 @@ fn validate_artifact_shape(artifact: &BytecodeArtifact) -> Result<(), GraphError
     Ok(())
 }
 
-fn arguments_valid(arguments: &[BytecodeArgument], literals: &[BytecodeLiteral]) -> bool {
+fn valid_result_alias(alias: &str) -> bool {
+    alias.starts_with('%') && !alias.starts_with("%u") && alias.len() > 1
+}
+
+fn arguments_valid(
+    arguments: &[BytecodeArgument],
+    literals: &[BytecodeLiteral],
+    version_02: bool,
+) -> bool {
     let mut previous = None;
     arguments.iter().all(|argument| {
         let ordered =
             previous.is_none_or(|value: &str| value.as_bytes() < argument.name.as_bytes());
-        let valid = !argument.name.is_empty() && argument.literal < literals.len();
+        let valid = !argument.name.is_empty()
+            && argument.result.as_ref().map_or_else(
+                || argument.literal < literals.len(),
+                |result| {
+                    version_02
+                        && argument.literal == usize::MAX
+                        && matches!(result.variant.as_str(), "ok" | "err")
+                        && valid_result_alias(&result.alias)
+                },
+            );
         previous = Some(argument.name.as_str());
         ordered && valid
     })
+}
+
+fn validate_result_bindings(
+    arguments: &[BytecodeArgument],
+    expected: Option<&str>,
+    variant: &str,
+) -> Result<(), GraphError> {
+    let mut matched = false;
+    for result in arguments
+        .iter()
+        .filter_map(|argument| argument.result.as_ref())
+    {
+        let Some(expected) = expected else {
+            return Err(GraphError::new("bytecode-result-binding-undeclared"));
+        };
+        if result.variant != variant || result.alias != expected {
+            return Err(GraphError::new("bytecode-result-binding-mismatch"));
+        }
+        matched = true;
+    }
+    if expected.is_some() && !matched {
+        return Err(GraphError::new("bytecode-result-binding-unused"));
+    }
+    Ok(())
 }
 
 fn valid_literal_type(type_name: &str, value: &str) -> bool {
@@ -547,11 +826,37 @@ fn parse_instruction(
             invocation_id: parse_field_quoted(&tokens[6], "invocation_id")?,
             arguments: parse_arguments(&tokens[7])?,
         }),
-        "branch-result" if tokens.len() == 6 => Ok(BytecodeInstruction::BranchResult {
-            source: parse_field_u16(&tokens[3], "source")?,
-            ok: parse_field_usize(&tokens[4], "ok")?,
-            err: parse_field_usize(&tokens[5], "err")?,
-        }),
+        "branch-result" if (6..=8).contains(&tokens.len()) => {
+            let mut ok_binding = None;
+            let mut err_binding = None;
+            for token in &tokens[6..] {
+                if let Some(alias) = token.strip_prefix("ok_binding=") {
+                    if ok_binding.replace(alias.to_owned()).is_some() {
+                        return Err(GraphError::new("bytecode-result-binding-duplicate"));
+                    }
+                } else if let Some(alias) = token.strip_prefix("err_binding=") {
+                    if err_binding.replace(alias.to_owned()).is_some() {
+                        return Err(GraphError::new("bytecode-result-binding-duplicate"));
+                    }
+                } else {
+                    return Err(GraphError::new("bytecode-result-binding-invalid"));
+                }
+            }
+            Ok(BytecodeInstruction::BranchResult {
+                source: parse_field_u16(&tokens[3], "source")?,
+                ok: parse_field_usize(&tokens[4], "ok")?,
+                err: parse_field_usize(&tokens[5], "err")?,
+                ok_binding,
+                err_binding,
+            })
+        }
+        "return-capability-status" if tokens.len() == 6 => {
+            Ok(BytecodeInstruction::ReturnCapabilityStatus {
+                source: parse_field_u16(&tokens[3], "source")?,
+                ok_code: parse_field_u8(&tokens[4], "ok_code")?,
+                err_code: parse_field_u8(&tokens[5], "err_code")?,
+            })
+        }
         "return-status" if tokens.len() == 4 => Ok(BytecodeInstruction::ReturnStatus {
             code_literal: parse_field_usize(&tokens[3], "code_literal")?,
         }),
@@ -570,12 +875,27 @@ fn parse_arguments(token: &str) -> Result<Vec<BytecodeArgument>, GraphError> {
     value
         .split(',')
         .map(|entry| {
-            let (name, literal) = entry
-                .split_once(':')
+            let separator = if entry.contains("=result:") { '=' } else { ':' };
+            let (name, source) = entry
+                .split_once(separator)
                 .ok_or_else(|| GraphError::new("bytecode-argument-shape-invalid"))?;
+            if let Some(binding) = source.strip_prefix("result:") {
+                let (variant, alias) = binding
+                    .split_once(':')
+                    .ok_or_else(|| GraphError::new("bytecode-argument-shape-invalid"))?;
+                return Ok(BytecodeArgument {
+                    name: name.to_owned(),
+                    literal: usize::MAX,
+                    result: Some(BytecodeResultBinding {
+                        variant: variant.to_owned(),
+                        alias: alias.to_owned(),
+                    }),
+                });
+            }
             Ok(BytecodeArgument {
                 name: name.to_owned(),
-                literal: parse_usize(literal)?,
+                literal: parse_usize(source)?,
+                result: None,
             })
         })
         .collect()
@@ -655,6 +975,12 @@ fn parse_field_u16(token: &str, field: &str) -> Result<u16, GraphError> {
     parse_field_usize(token, field)?
         .try_into()
         .map_err(|_| GraphError::new("bytecode-register-invalid"))
+}
+
+fn parse_field_u8(token: &str, field: &str) -> Result<u8, GraphError> {
+    parse_field_usize(token, field)?
+        .try_into()
+        .map_err(|_| GraphError::new("bytecode-status-invalid"))
 }
 
 fn parse_usize(value: &str) -> Result<usize, GraphError> {

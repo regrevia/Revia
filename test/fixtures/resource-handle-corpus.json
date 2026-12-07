@@ -1,0 +1,920 @@
+{
+  "schema": "revia.resource-handle-corpus@0.1.0",
+  "cases": [
+    {
+      "id": "owner-close-and-borrow",
+      "input": {
+        "kind": "par",
+        "region": {
+          "branches": [
+            {
+              "effects": [
+                {
+                  "after": [],
+                  "cancellation": "cooperative",
+                  "footprint": [
+                    {
+                      "handle": "child_handle",
+                      "mode": "read",
+                      "resource": {
+                        "domain_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "segments": [
+                          {
+                            "canonical_hex": "aa",
+                            "type_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "id": "work",
+                  "operation_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                }
+              ],
+              "id": "owner",
+              "output_type": "unit"
+            },
+            {
+              "effects": [
+                {
+                  "after": [],
+                  "cancellation": "cooperative",
+                  "footprint": [
+                    {
+                      "handle": "borrowed_handle",
+                      "mode": "read",
+                      "resource": {
+                        "domain_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "segments": [
+                          {
+                            "canonical_hex": "bb",
+                            "type_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "id": "borrow",
+                  "operation_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                }
+              ],
+              "id": "sibling",
+              "output_type": "unit"
+            }
+          ],
+          "cancel_reason_type": {
+            "arguments": [],
+            "declaration_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "kind": "declared"
+          },
+          "deadline": null,
+          "handles": [
+            {
+              "closed_by": "owner",
+              "escapes": false,
+              "id": "child_handle",
+              "owner": "owner",
+              "used_by": [
+                "owner"
+              ]
+            },
+            {
+              "closed_by": null,
+              "escapes": false,
+              "id": "borrowed_handle",
+              "owner": "parent",
+              "used_by": [
+                "sibling"
+              ]
+            }
+          ],
+          "id": "runtime",
+          "join_type": {
+            "arguments": [],
+            "declaration_digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "kind": "declared"
+          },
+          "task_outcome_digest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        },
+        "schema": "re.concurrency-contract@0.1.0"
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "id": "child-escape",
+      "input": {
+        "kind": "par",
+        "region": {
+          "branches": [
+            {
+              "effects": [
+                {
+                  "after": [],
+                  "cancellation": "cooperative",
+                  "footprint": [
+                    {
+                      "handle": "child_handle",
+                      "mode": "read",
+                      "resource": {
+                        "domain_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "segments": [
+                          {
+                            "canonical_hex": "aa",
+                            "type_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "id": "work",
+                  "operation_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                }
+              ],
+              "id": "owner",
+              "output_type": "unit"
+            },
+            {
+              "effects": [
+                {
+                  "after": [],
+                  "cancellation": "cooperative",
+                  "footprint": [
+                    {
+                      "handle": "borrowed_handle",
+                      "mode": "read",
+                      "resource": {
+                        "domain_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "segments": [
+                          {
+                            "canonical_hex": "bb",
+                            "type_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "id": "borrow",
+                  "operation_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                }
+              ],
+              "id": "sibling",
+              "output_type": "unit"
+            }
+          ],
+          "cancel_reason_type": {
+            "arguments": [],
+            "declaration_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "kind": "declared"
+          },
+          "deadline": null,
+          "handles": [
+            {
+              "closed_by": "owner",
+              "escapes": true,
+              "id": "child_handle",
+              "owner": "owner",
+              "used_by": [
+                "owner"
+              ]
+            },
+            {
+              "closed_by": null,
+              "escapes": false,
+              "id": "borrowed_handle",
+              "owner": "parent",
+              "used_by": [
+                "sibling"
+              ]
+            }
+          ],
+          "id": "runtime",
+          "join_type": {
+            "arguments": [],
+            "declaration_digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "kind": "declared"
+          },
+          "task_outcome_digest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        },
+        "schema": "re.concurrency-contract@0.1.0"
+      },
+      "expected": {
+        "code": "child-resource-escape",
+        "details": {
+          "handle": "child_handle",
+          "owner": "owner",
+          "owner_region": "runtime",
+          "illegal_use": {
+            "kind": "region-exit",
+            "region": "runtime"
+          }
+        }
+      }
+    },
+    {
+      "id": "shared-child-handle",
+      "input": {
+        "kind": "par",
+        "region": {
+          "branches": [
+            {
+              "effects": [
+                {
+                  "after": [],
+                  "cancellation": "cooperative",
+                  "footprint": [
+                    {
+                      "handle": "child_handle",
+                      "mode": "read",
+                      "resource": {
+                        "domain_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "segments": [
+                          {
+                            "canonical_hex": "aa",
+                            "type_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "id": "work",
+                  "operation_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                }
+              ],
+              "id": "owner",
+              "output_type": "unit"
+            },
+            {
+              "effects": [
+                {
+                  "after": [],
+                  "cancellation": "cooperative",
+                  "footprint": [
+                    {
+                      "handle": "child_handle",
+                      "mode": "read",
+                      "resource": {
+                        "domain_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "segments": [
+                          {
+                            "canonical_hex": "bb",
+                            "type_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "id": "borrow",
+                  "operation_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                }
+              ],
+              "id": "sibling",
+              "output_type": "unit"
+            }
+          ],
+          "cancel_reason_type": {
+            "arguments": [],
+            "declaration_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "kind": "declared"
+          },
+          "deadline": null,
+          "handles": [
+            {
+              "closed_by": "owner",
+              "escapes": false,
+              "id": "child_handle",
+              "owner": "owner",
+              "used_by": [
+                "owner",
+                "sibling"
+              ]
+            },
+            {
+              "closed_by": null,
+              "escapes": false,
+              "id": "borrowed_handle",
+              "owner": "parent",
+              "used_by": [
+                "sibling"
+              ]
+            }
+          ],
+          "id": "runtime",
+          "join_type": {
+            "arguments": [],
+            "declaration_digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "kind": "declared"
+          },
+          "task_outcome_digest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        },
+        "schema": "re.concurrency-contract@0.1.0"
+      },
+      "expected": {
+        "code": "child-resource-lifetime-violation",
+        "details": {
+          "handle": "child_handle",
+          "owner": "owner",
+          "owner_region": "runtime",
+          "illegal_use": {
+            "branches": [
+              "sibling"
+            ],
+            "closed_by": "owner"
+          }
+        }
+      }
+    },
+    {
+      "id": "undeclared-use-site",
+      "input": {
+        "kind": "par",
+        "region": {
+          "branches": [
+            {
+              "effects": [
+                {
+                  "after": [],
+                  "cancellation": "cooperative",
+                  "footprint": [
+                    {
+                      "handle": "child_handle",
+                      "mode": "read",
+                      "resource": {
+                        "domain_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "segments": [
+                          {
+                            "canonical_hex": "aa",
+                            "type_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "id": "work",
+                  "operation_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                }
+              ],
+              "id": "owner",
+              "output_type": "unit"
+            },
+            {
+              "effects": [
+                {
+                  "after": [],
+                  "cancellation": "cooperative",
+                  "footprint": [
+                    {
+                      "handle": "child_handle",
+                      "mode": "read",
+                      "resource": {
+                        "domain_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "segments": [
+                          {
+                            "canonical_hex": "bb",
+                            "type_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "id": "borrow",
+                  "operation_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                }
+              ],
+              "id": "sibling",
+              "output_type": "unit"
+            }
+          ],
+          "cancel_reason_type": {
+            "arguments": [],
+            "declaration_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "kind": "declared"
+          },
+          "deadline": null,
+          "handles": [
+            {
+              "closed_by": "owner",
+              "escapes": false,
+              "id": "child_handle",
+              "owner": "owner",
+              "used_by": [
+                "owner"
+              ]
+            },
+            {
+              "closed_by": null,
+              "escapes": false,
+              "id": "borrowed_handle",
+              "owner": "parent",
+              "used_by": [
+                "sibling"
+              ]
+            }
+          ],
+          "id": "runtime",
+          "join_type": {
+            "arguments": [],
+            "declaration_digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "kind": "declared"
+          },
+          "task_outcome_digest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        },
+        "schema": "re.concurrency-contract@0.1.0"
+      },
+      "expected": {
+        "code": "undeclared-resource-handle-use",
+        "details": {
+          "handle": "child_handle",
+          "owner": "owner",
+          "owner_region": "runtime",
+          "branch": "sibling",
+          "effect": "borrow"
+        }
+      }
+    },
+    {
+      "id": "unclosed-child-handle",
+      "input": {
+        "kind": "par",
+        "region": {
+          "branches": [
+            {
+              "effects": [
+                {
+                  "after": [],
+                  "cancellation": "cooperative",
+                  "footprint": [
+                    {
+                      "handle": "child_handle",
+                      "mode": "read",
+                      "resource": {
+                        "domain_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "segments": [
+                          {
+                            "canonical_hex": "aa",
+                            "type_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "id": "work",
+                  "operation_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                }
+              ],
+              "id": "owner",
+              "output_type": "unit"
+            },
+            {
+              "effects": [
+                {
+                  "after": [],
+                  "cancellation": "cooperative",
+                  "footprint": [
+                    {
+                      "handle": "borrowed_handle",
+                      "mode": "read",
+                      "resource": {
+                        "domain_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "segments": [
+                          {
+                            "canonical_hex": "bb",
+                            "type_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "id": "borrow",
+                  "operation_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                }
+              ],
+              "id": "sibling",
+              "output_type": "unit"
+            }
+          ],
+          "cancel_reason_type": {
+            "arguments": [],
+            "declaration_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "kind": "declared"
+          },
+          "deadline": null,
+          "handles": [
+            {
+              "closed_by": null,
+              "escapes": false,
+              "id": "child_handle",
+              "owner": "owner",
+              "used_by": [
+                "owner"
+              ]
+            },
+            {
+              "closed_by": null,
+              "escapes": false,
+              "id": "borrowed_handle",
+              "owner": "parent",
+              "used_by": [
+                "sibling"
+              ]
+            }
+          ],
+          "id": "runtime",
+          "join_type": {
+            "arguments": [],
+            "declaration_digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "kind": "declared"
+          },
+          "task_outcome_digest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        },
+        "schema": "re.concurrency-contract@0.1.0"
+      },
+      "expected": {
+        "code": "child-resource-lifetime-violation",
+        "details": {
+          "handle": "child_handle",
+          "owner": "owner",
+          "owner_region": "runtime",
+          "illegal_use": {
+            "branches": [],
+            "closed_by": null
+          }
+        }
+      }
+    },
+    {
+      "id": "child-closes-parent-handle",
+      "input": {
+        "kind": "par",
+        "region": {
+          "branches": [
+            {
+              "effects": [
+                {
+                  "after": [],
+                  "cancellation": "cooperative",
+                  "footprint": [
+                    {
+                      "handle": "child_handle",
+                      "mode": "read",
+                      "resource": {
+                        "domain_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "segments": [
+                          {
+                            "canonical_hex": "aa",
+                            "type_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "id": "work",
+                  "operation_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                }
+              ],
+              "id": "owner",
+              "output_type": "unit"
+            },
+            {
+              "effects": [
+                {
+                  "after": [],
+                  "cancellation": "cooperative",
+                  "footprint": [
+                    {
+                      "handle": "borrowed_handle",
+                      "mode": "read",
+                      "resource": {
+                        "domain_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "segments": [
+                          {
+                            "canonical_hex": "bb",
+                            "type_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "id": "borrow",
+                  "operation_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                }
+              ],
+              "id": "sibling",
+              "output_type": "unit"
+            }
+          ],
+          "cancel_reason_type": {
+            "arguments": [],
+            "declaration_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "kind": "declared"
+          },
+          "deadline": null,
+          "handles": [
+            {
+              "closed_by": "owner",
+              "escapes": false,
+              "id": "child_handle",
+              "owner": "owner",
+              "used_by": [
+                "owner"
+              ]
+            },
+            {
+              "closed_by": "sibling",
+              "escapes": false,
+              "id": "borrowed_handle",
+              "owner": "parent",
+              "used_by": [
+                "sibling"
+              ]
+            }
+          ],
+          "id": "runtime",
+          "join_type": {
+            "arguments": [],
+            "declaration_digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "kind": "declared"
+          },
+          "task_outcome_digest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        },
+        "schema": "re.concurrency-contract@0.1.0"
+      },
+      "expected": {
+        "code": "parent-resource-closed-by-child",
+        "details": {
+          "handle": "borrowed_handle",
+          "owner": "parent",
+          "owner_region": "runtime",
+          "branch": "sibling"
+        }
+      }
+    },
+    {
+      "id": "declared-actual-use-mismatch",
+      "input": {
+        "kind": "par",
+        "region": {
+          "branches": [
+            {
+              "effects": [
+                {
+                  "after": [],
+                  "cancellation": "cooperative",
+                  "footprint": [
+                    {
+                      "handle": "child_handle",
+                      "mode": "read",
+                      "resource": {
+                        "domain_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "segments": [
+                          {
+                            "canonical_hex": "aa",
+                            "type_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "id": "work",
+                  "operation_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                }
+              ],
+              "id": "owner",
+              "output_type": "unit"
+            },
+            {
+              "effects": [],
+              "id": "sibling",
+              "output_type": "unit"
+            }
+          ],
+          "cancel_reason_type": {
+            "arguments": [],
+            "declaration_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "kind": "declared"
+          },
+          "deadline": null,
+          "handles": [
+            {
+              "closed_by": "owner",
+              "escapes": false,
+              "id": "child_handle",
+              "owner": "owner",
+              "used_by": [
+                "owner"
+              ]
+            },
+            {
+              "closed_by": null,
+              "escapes": false,
+              "id": "borrowed_handle",
+              "owner": "parent",
+              "used_by": [
+                "sibling"
+              ]
+            }
+          ],
+          "id": "runtime",
+          "join_type": {
+            "arguments": [],
+            "declaration_digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "kind": "declared"
+          },
+          "task_outcome_digest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        },
+        "schema": "re.concurrency-contract@0.1.0"
+      },
+      "expected": {
+        "code": "resource-handle-use-mismatch",
+        "details": {
+          "handle": "borrowed_handle",
+          "owner": "parent",
+          "owner_region": "runtime",
+          "declared": [
+            "sibling"
+          ],
+          "actual": []
+        }
+      }
+    },
+    {
+      "id": "parent-outlives-borrowing-region",
+      "input": {
+        "kind": "par",
+        "region": {
+          "branches": [
+            {
+              "effects": [
+                {
+                  "after": [],
+                  "cancellation": "cooperative",
+                  "footprint": [
+                    {
+                      "handle": "child_handle",
+                      "mode": "read",
+                      "resource": {
+                        "domain_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "segments": [
+                          {
+                            "canonical_hex": "aa",
+                            "type_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "id": "work",
+                  "operation_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                }
+              ],
+              "id": "owner",
+              "output_type": "unit"
+            },
+            {
+              "effects": [
+                {
+                  "after": [],
+                  "cancellation": "cooperative",
+                  "footprint": [
+                    {
+                      "handle": "borrowed_handle",
+                      "mode": "read",
+                      "resource": {
+                        "domain_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "segments": [
+                          {
+                            "canonical_hex": "bb",
+                            "type_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "id": "borrow",
+                  "operation_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                }
+              ],
+              "id": "sibling",
+              "output_type": "unit"
+            }
+          ],
+          "cancel_reason_type": {
+            "arguments": [],
+            "declaration_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "kind": "declared"
+          },
+          "deadline": null,
+          "handles": [
+            {
+              "closed_by": "owner",
+              "escapes": false,
+              "id": "child_handle",
+              "owner": "owner",
+              "used_by": [
+                "owner"
+              ]
+            },
+            {
+              "closed_by": null,
+              "escapes": true,
+              "id": "borrowed_handle",
+              "owner": "parent",
+              "used_by": [
+                "sibling"
+              ]
+            }
+          ],
+          "id": "runtime",
+          "join_type": {
+            "arguments": [],
+            "declaration_digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "kind": "declared"
+          },
+          "task_outcome_digest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        },
+        "schema": "re.concurrency-contract@0.1.0"
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "id": "unused-child-closed-by-owner",
+      "input": {
+        "kind": "par",
+        "region": {
+          "branches": [
+            {
+              "effects": [],
+              "id": "owner",
+              "output_type": "unit"
+            },
+            {
+              "effects": [
+                {
+                  "after": [],
+                  "cancellation": "cooperative",
+                  "footprint": [
+                    {
+                      "handle": "borrowed_handle",
+                      "mode": "read",
+                      "resource": {
+                        "domain_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "segments": [
+                          {
+                            "canonical_hex": "bb",
+                            "type_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "id": "borrow",
+                  "operation_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                }
+              ],
+              "id": "sibling",
+              "output_type": "unit"
+            }
+          ],
+          "cancel_reason_type": {
+            "arguments": [],
+            "declaration_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "kind": "declared"
+          },
+          "deadline": null,
+          "handles": [
+            {
+              "closed_by": "owner",
+              "escapes": false,
+              "id": "child_handle",
+              "owner": "owner",
+              "used_by": []
+            },
+            {
+              "closed_by": null,
+              "escapes": false,
+              "id": "borrowed_handle",
+              "owner": "parent",
+              "used_by": [
+                "sibling"
+              ]
+            }
+          ],
+          "id": "runtime",
+          "join_type": {
+            "arguments": [],
+            "declaration_digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "kind": "declared"
+          },
+          "task_outcome_digest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        },
+        "schema": "re.concurrency-contract@0.1.0"
+      },
+      "expected": {
+        "ok": true
+      }
+    }
+  ]
+}

@@ -8,6 +8,12 @@ identified separately below.
 本参考描述当前发行二进制实现的公开 `re 0.1 compact` 表面。源码是可执行语义图
 的文本投影；下文会分别说明各 CLI 的证据边界。
 
+The header is an edition selection, not an opt-in to the latest grammar. A
+future toolchain accepting `re 0.2 compact` must retain the `0.1` parser and
+execution meaning; unknown versions remain `unsupported-language-version`.
+The `re 1.0 compact` project module surface is a different format, not the
+next executable-source edition. See [language editions](language-editions.md).
+
 ## Minimal Grammar / 最小语法
 
 ```text
@@ -28,14 +34,16 @@ branch     ::= "ok" "(" wildcard ")" "=>" effect-call
 ### Grammar Note: Result Value Binding / 文法说明：结果值绑定
 
 Version gate: the productions above are `re 0.1 compact`, the surface every
-current native and Node toolchain accepts. The value-binding productions below
-are `re 0.2 compact`, scheduled and **not accepted by any current toolchain**.
+current native and Node toolchain accepts. Both also have a bounded
+`re 0.2 compact` value-binding implementation, with an explicit `0.3` gate for
+versions not currently registered.
 
-版本门限：上面的产生式是 `re 0.1 compact`，当前所有 native 与 Node 工具链都接受
-这一表面。下面的值绑定产生式属于 `re 0.2 compact`，已排期，**任何当前工具链都不接受**。
+版本门限：上面的产生式是 `re 0.1 compact`，当前 native 与 Node 工具链都接受
+这一表面。两者另有有界的 `re 0.2 compact` 值绑定实现；未注册的版本（如 `0.3`）
+仍以 `unsupported-language-version` 拒绝。
 
 ```text
-# scheduled for re 0.2 compact / 已排期到 re 0.2 compact
+# bounded native re 0.2 compact / native 有界 re 0.2 compact
 branch ::= "ok" "(" wildcard ")" "=>" effect-call
          | "err" "(" wildcard ")" "=>" effect-call
          | "ok" "(" binding ")" "=>" effect-call
@@ -45,18 +53,22 @@ branch ::= "ok" "(" wildcard ")" "=>" effect-call
 In `0.1` the wildcard has no binding position, so a matched value cannot be
 named or rendered; a branch body must also be an effect call, and every
 `process.status`-returning body is what makes the shape executable today.
-Measured: `revia check` on `ok(%data) => …` exits 65 with
-`re.native-parser-result@0.1.0`, `code:"unexpected-token"`, `expected:"_"`.
-The scheduled change moves the payload through `BranchResult` into a register,
-bumps the bytecode artifact schemas to `@0.2.0`, and leaves `ok(_)` / `err(_)`
-programs parsing and executing exactly as they do now.
+Measured: `revia check` on `ok(%data) => …` under `re 0.1 compact` exits 65
+with `re.native-parser-result@0.1.0`, `code:"unexpected-token"`, `expected:"_"`.
+Native `0.2` moves the payload through `BranchResult` into a register and uses
+`re.native-bytecode-artifact@0.2.0`; `ok(_)` / `err(_)` retain their meaning.
+See [result value binding](result-value-binding.md) for the measured example,
+type/scope rules, and the bounded stdout status lowering. A `0.2` match on a
+non-result subject is `result-match-subject-not-result`. Node's compact, canonical, and build-stub
+paths implement the same bounded shape; portable AOT parity is not claimed.
 
 `0.1` 中通配符没有绑定位置，匹配到的值无法命名或渲染；分支体也必须是效果调用，
-返回 `process.status` 的效果调用正是当前可执行形状的前提。实测：对
-`ok(%data) => …` 执行 `revia check`，退出码 65，
-`re.native-parser-result@0.1.0`，`code:"unexpected-token"`，`expected:"_"`。
-排期中的变更会把 payload 经 `BranchResult` 送入寄存器，把字节码产物 schema 提到
-`@0.2.0`；现有 `ok(_)` / `err(_)` 程序的解析与执行保持不变。
+返回 `process.status` 的效果调用正是当前可执行形状的前提。native `0.2` 将
+payload 经 `BranchResult` 送入寄存器，使用 `re.native-bytecode-artifact@0.2.0`；
+`ok(_)` / `err(_)` 的语义不变。示例、类型/作用域规则和有界 stdout 状态 lowering 见
+[结果值绑定](result-value-binding.md)。`0.2` 对非 result 的 match subject 返回
+`result-match-subject-not-result`。Node 的 compact、canonical 与构建 stub
+路径实现同一有界形状；不声称 portable AOT 对齐。
 
 A non-`result` return (for example `number.i64` from `clock.monotonic_nanos`)
 has no value position either, and `0.1` cannot type it: the response is a plain
@@ -67,8 +79,7 @@ the binding-type rule as well. Impact analysis and schedule:
 
 非 `result` 返回（例如 `clock.monotonic_nanos` 的 `number.i64`）同样没有值位置，
 `0.1` 也不给它类型：响应是普通 `ok`，因此对它 `match` 会静默走进 `ok` 分支，
-值被丢弃（实测：compile 与 execute 均退出 0，`outcome.code:0`）。`0.2` 的工作
-同样覆盖该绑定类型规则。影响分析与排期见
+值被丢弃（实测：compile 与 execute 均退出 0，`outcome.code:0`）。`0.2` 的非 result subject 必须显式拒绝；影响分析与排期见
 [`work-packages/result-value-interface.md`](work-packages/result-value-interface.md)。
 
 ## Capability Contracts / 能力契约
@@ -161,6 +172,43 @@ branch only on the documented stable members.
 `schema`（固定为 `re.check-result@0.1.0`）字段。诊断成员允许扩展；调用方只应依赖
 文档列出的稳定成员。
 
+### Native discarded-value receipt / 原生丢弃值回执
+
+A successful native `revia check` emits `re.native-parser-result@0.2.0` with a
+`discarded_values` array. It records each wildcard branch that cannot carry its
+value: `binding`, `branch`, `carried:false`, `line`, `statement` (one-based
+statement ordinal), and `value_type`. The existing `ok:true`, unit, capability,
+statement, and token counts remain. An empty match surface is explicit as
+`"discarded_values":[]`.
+
+For `result<T,E>`, `ok` names `T` and `err` names `E`. A plain return such as
+`number.i64` names only the `ok` payload; no error value is invented. Unknown
+schema/member return types are `unresolved` rather than guessed. Compact source
+uses its token positions; canonical source uses its canonical `return` lines.
+`check --schema-registry <registry> <file>` validates a registry and supplies
+its declared return types for this evidence without changing source acceptance.
+
+Failed parsing keeps the existing `re.native-parser-result@0.1.0` envelope.
+This observation does not implement `ok(%value)`, alter graph identity, or change
+compile/execute behavior. The Node `re.check-result@0.1.0` envelope described
+above is a separate contract and does not gain this native member by default.
+For opt-in Node evidence, `re check --format json --discarded-values <file.re>`
+emits `re.check-result@0.2.0` on success with the same projection. Explicit
+`re 0.2` payload-bindings are omitted as carried values, while wildcard
+branches remain explicit. Without the flag, the existing Node API and
+`re.check-result@0.1.0` remain unchanged; parse failures keep that envelope.
+`checkSource(source, {includeDiscardedValues:true})` exposes the same
+observation to API callers without affecting execution.
+
+成功 native `revia check` 返回 `re.native-parser-result@0.2.0`，其中
+`discarded_values` 逐项记录 `_` 无法携带的值：binding、分支、行号、语句序号和类型；
+`ok:true` 与原有计数保留。普通 `number.i64` 只记录 `ok` payload，不虚构错误值。
+解析失败仍使用 `@0.1.0`。该回执不实现 `ok(%value)`，不改变图身份或执行行为，
+默认也不把此 native 字段加入上述 Node `re.check-result@0.1.0`。显式使用
+`re check --format json --discarded-values` 时，成功的 Node 检查返回
+`re.check-result@0.2.0`，采用同一类型投影；`re 0.2` 已绑定 payload 的分支标记为已携带，
+不计为丢弃。API 可传 `includeDiscardedValues:true`；未启用时仍保持原返回形状。
+
 ### `audit` result / `audit` 结果
 
 For a successful audit, the object contains the required fields
@@ -204,6 +252,34 @@ output is captured and tested in the same way.
 `node_uid`、consumer 标识和列表顺序取决于输入数据。已发布契约不会为 `audit` 要求
 `ok` 字段；命令成功或失败由进程退出码表示。其余 project/build 命令在完成同等的
 运行时采样与测试前，不在这里泛化描述。
+
+## Function effect contracts / 函数效果契约
+
+`re.function-declaration@0.2.0` adds an explicit `requires` ceiling to the
+existing re 1.0 function-declaration form. `re.module-interface@0.2.0` binds a
+function export to its `effect_contract` and its digest. The checker refuses a
+body or helper whose schema member or resource footprint exceeds the declared
+ceiling, before execution. Empty required sets mean pure; an old declaration
+without them does not. See [function and module effect contracts](function-effect-contract.md).
+
+`re.function-declaration@0.2.0` 在现有 re 1.0 函数声明上增加显式 `requires`
+效果上限，`re.module-interface@0.2.0` 将导出绑定到 `effect_contract` 与摘要。
+检查器在执行前拒绝超出该上限的 body 或 helper。空集合表示 pure；旧声明没有此上限，
+不表示 pure。详见[函数与模块效果契约](function-effect-contract.md)。
+
+## Definition identity / 定义身份
+
+The Node reference CLI also exposes `definition <file.re>` and
+`definition-resolve --digest <sha256> <file.re>`. Their function-level content
+identity ignores names, aliases, and allocated UIDs while retaining normalized
+structure and content-addressed dependencies. See
+[definition identity](definition-identity.md) for the exact syntax projection,
+resolution result, and the boundary between this inspection slice and a
+persistent definition store.
+
+Node 参考 CLI 还提供 `definition` 与 `definition-resolve`，用内容摘要识别并解析
+同构函数；摘要忽略名称、alias 与分配的 UID，但保留规范化结构和依赖内容。详见
+[定义身份](definition-identity.md)。
 
 ## One Source, Four Projections / 一份源码，四种投影
 

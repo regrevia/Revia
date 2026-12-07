@@ -43,6 +43,11 @@ pub fn tokenize_source(source: &str, file: &str) -> Result<Vec<Token>, Diagnosti
 
 pub fn parse_source(source: &str, file: &str) -> Result<ParsedProgram, Diagnostic> {
     let tokens = tokenize_source(source, file)?;
+    let version = if source.starts_with("re 0.2 compact\n") {
+        "0.2"
+    } else {
+        "0.1"
+    };
     let mut cursor = Cursor {
         source,
         file,
@@ -77,10 +82,10 @@ pub fn parse_source(source: &str, file: &str) -> Result<ParsedProgram, Diagnosti
         if cursor.peek().text.starts_with('%') {
             cursor.take("value binding")?;
             cursor.expect("=")?;
-            parse_call(&mut cursor, &capabilities)?;
+            parse_call(&mut cursor, &capabilities, version)?;
         } else if cursor.peek().text == "return" {
             cursor.expect("return")?;
-            parse_match(&mut cursor, &capabilities)?;
+            parse_match(&mut cursor, &capabilities, version)?;
         } else {
             return Err(cursor.failure(
                 cursor.peek(),
@@ -137,7 +142,7 @@ fn parse_header(source: &str, file: &str) -> Result<Header, Diagnostic> {
         .with_expected("re <major>.<minor> compact | re <major>.<minor> canonical")
         .with_actual(header));
     }
-    if parts[1] != "0.1" {
+    if parts[1] != "0.1" && parts[1] != "0.2" {
         let start = source.find(parts[1]).unwrap_or(0);
         return Err(Diagnostic::new(
             source,
@@ -148,7 +153,7 @@ fn parse_header(source: &str, file: &str) -> Result<Header, Diagnostic> {
             start,
             start + parts[1].len(),
         )
-        .with_expected("0.1")
+        .with_expected("0.1 | 0.2")
         .with_actual(parts[1]));
     }
     if newline.is_none() {
@@ -170,7 +175,11 @@ fn parse_header(source: &str, file: &str) -> Result<Header, Diagnostic> {
     })
 }
 
-fn parse_match(cursor: &mut Cursor<'_>, capabilities: &[Capability]) -> Result<(), Diagnostic> {
+fn parse_match(
+    cursor: &mut Cursor<'_>,
+    capabilities: &[Capability],
+    version: &str,
+) -> Result<(), Diagnostic> {
     cursor.expect("match")?;
     let input = cursor.take("matched value")?;
     expect_alias(cursor, &input)?;
@@ -178,22 +187,32 @@ fn parse_match(cursor: &mut Cursor<'_>, capabilities: &[Capability]) -> Result<(
     while cursor.peek().text != "}" {
         cursor.take("match variant")?;
         cursor.expect("(")?;
-        cursor.expect("_")?;
+        if version == "0.2" && cursor.peek().text.starts_with('%') {
+            let binding = cursor.take("result binding")?;
+            expect_alias(cursor, &binding)?;
+        } else {
+            cursor.expect("_")?;
+        }
         cursor.expect(")")?;
         cursor.expect("=>")?;
-        parse_call(cursor, capabilities)?;
+        parse_call(cursor, capabilities, version)?;
     }
     cursor.expect("}")?;
     Ok(())
 }
 
-fn parse_call(cursor: &mut Cursor<'_>, capabilities: &[Capability]) -> Result<(), Diagnostic> {
+fn parse_call(
+    cursor: &mut Cursor<'_>,
+    capabilities: &[Capability],
+    version: &str,
+) -> Result<(), Diagnostic> {
     let operation = cursor.take("operation call")?;
     let operation_text = operation.text.as_str();
     let is_capability =
         operation_text.starts_with('@') && operation_text.rfind('.').is_some_and(|index| index > 1);
     let is_exit = operation_text == "process.exit";
-    if !is_capability && !is_exit {
+    let is_intrinsic = is_exit || operation_text == "std.bytes.decode_utf8";
+    if !is_capability && !is_intrinsic {
         let expected = if operation_text.starts_with('@') {
             "@instance.member"
         } else {
@@ -230,6 +249,7 @@ fn parse_call(cursor: &mut Cursor<'_>, capabilities: &[Capability]) -> Result<()
                     operation_text,
                     argument_name.as_deref(),
                     cursor,
+                    version,
                 )?;
                 if cursor.peek().text != "," {
                     break;
@@ -265,6 +285,7 @@ fn parse_call(cursor: &mut Cursor<'_>, capabilities: &[Capability]) -> Result<()
                 operation_text,
                 argument_name.as_deref(),
                 cursor,
+                version,
             )?;
             if cursor.peek().text != "," {
                 break;
@@ -286,11 +307,26 @@ fn parse_literal(
     operation: &str,
     argument_name: Option<&str>,
     cursor: &Cursor<'_>,
+    version: &str,
 ) -> Result<(), Diagnostic> {
+    if version == "0.2" && token.text.starts_with('%') {
+        expect_alias(cursor, token)?;
+        return Ok(());
+    }
     if token.kind == TokenKind::String {
         let value = decode_json_string(&token.text).unwrap_or_default();
         if operation == "process.exit" {
             return Err(cursor.failure(token, "process exit code integer", "unexpected-token"));
+        }
+        if operation == "std.bytes.decode_utf8"
+            && (argument_name.is_none() || argument_name == Some("value"))
+            && !is_canonical_bytes(&value)
+        {
+            return Err(cursor.failure(
+                token,
+                "bytes literal hex:<lowercase-even-hex>",
+                "invalid-bytes-literal",
+            ));
         }
         if schema_reference == Some("fs.write@0.1.0")
             && member == Some("write_file")

@@ -49,6 +49,8 @@ inferring a general command contract from the preview examples.
 revia check [--format json | --write] <file.re>
 revia audit --format json <file.re>
 revia build --out <dir> <file.re>
+re definition <file.re>
+re definition-resolve --digest <sha256> <file.re>
 revia manifest <file.re>
 revia run [--format json] <file.re> [-- <args>...]
 revia translate --format json <file.re>
@@ -56,19 +58,20 @@ revia view [--locale zh-CN|en-US] [--format html|svg] <file.re>
 ```
 
 The table above describes the historical preview surface. On the current
-binary the surface is the one `revia --help` prints: `check` takes a bare file,
-so `revia check --format json <file.re>` and `revia check --write <file.re>` exit
+binary the surface is the one `revia --help` prints: `check` accepts a bare file
+and an optional schema registry for return-type evidence. The preview forms
+`revia check --format json <file.re>` and `revia check --write <file.re>` exit
 `64` with `Usage: revia` on stderr, and `revia check` answers with
-`re.native-parser-result@0.1.0` (it parses; argument-name diagnostics come from
+`re.native-parser-result@0.2.0` (it parses; argument-name diagnostics come from
 `revia translate` or `revia compile`). The `v1.0.0-rc.1` surface was measured
 only on macOS arm64, and
 [`experiments/rc1/kit/trial-manifest.json`](../experiments/rc1/kit/trial-manifest.json)
 remains the rc.1 deep-trial command contract. For the candidate you run, follow
 the [compatibility matrix](compatibility.md).
-上表描述历史预览命令面。当前二进制的命令面以 `revia --help` 为准：`check` 只接受一个
-文件，因此 `revia check --format json <file.re>` 和 `revia check --write <file.re>`
+上表描述历史预览命令面。当前二进制的命令面以 `revia --help` 为准：`check` 接受单个文件，
+也可用可选 registry 提供返回类型证据；`revia check --format json <file.re>` 和 `revia check --write <file.re>`
 会在 stderr 输出 `Usage: revia` 并以 `64` 退出；`revia check` 返回
-`re.native-parser-result@0.1.0`（只做解析，参数名诊断来自 `revia translate` 或
+`re.native-parser-result@0.2.0`（只做解析，参数名诊断来自 `revia translate` 或
 `revia compile`）。`v1.0.0-rc.1` 的命令面只在 macOS arm64 实测过，
 [`experiments/rc1/kit/trial-manifest.json`](../experiments/rc1/kit/trial-manifest.json)
 仍是 rc.1 的深度试用命令契约。你实际运行的候选版本，请以

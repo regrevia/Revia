@@ -328,12 +328,12 @@ test('the diagnostics page repairs a rejected edit', async () => {
     )
     const cases = [
       {
-        name: 're-0.2.re',
-        source: accepted.replace(/^re 0\.1 compact$/mu, 're 0.2 compact'),
+        name: 're-0.3.re',
+        source: accepted.replace(/^re 0\.1 compact$/mu, 're 0.3 compact'),
         rejection:
-          'scratch/re-0.2.re:1:4: unsupported-language-version '
-          + '(expected 0.1, got 0.2; phase header; rule '
-          + 'header.language-version; repair choose 0.1)\n',
+          'scratch/re-0.3.re:1:4: unsupported-language-version '
+          + '(expected 0.1|0.2, got 0.3; phase header; rule '
+          + 'header.language-version; repair choose 0.1|0.2)\n',
         repair: accepted,
       },
       {

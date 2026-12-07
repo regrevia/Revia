@@ -57,13 +57,19 @@ export function serializeProjectTranslationResult({ file, format = 'json', resul
   )
 }
 
-export function serializeCheckResult({ diagnostics = [], file, ok }) {
-  return canonicalJson({
+export function serializeCheckResult({ diagnostics = [], file, ok, discardedValues }) {
+  const result = {
     diagnostics: [...diagnostics].sort(compareDiagnostics),
     file,
     ok,
-    schema: 're.check-result@0.1.0',
-  })
+  }
+  if (ok === true && discardedValues !== undefined) {
+    result.discarded_values = discardedValues
+    result.schema = 're.check-result@0.2.0'
+  } else {
+    result.schema = 're.check-result@0.1.0'
+  }
+  return canonicalJson(result)
 }
 
 export function serializePatchResult({ file, result }) {

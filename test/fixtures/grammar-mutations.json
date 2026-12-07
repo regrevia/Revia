@@ -7,7 +7,12 @@
       "scope": "semantic-sigil",
       "search": "unit @hello",
       "replacement": "unit hello",
-      "expected": { "code": "unexpected-candidate-token", "phase": "parse", "line": 2, "column": 6 }
+      "expected": {
+        "code": "unexpected-candidate-token",
+        "phase": "parse",
+        "line": 2,
+        "column": 6
+      }
     },
     {
       "id": "MUT-S2-SEMANTIC-PREFIX",
@@ -15,7 +20,12 @@
       "scope": "semantic-sigil",
       "search": "unit hello",
       "replacement": "unit @hello",
-      "expected": { "code": "unexpected-candidate-token", "phase": "parse", "line": 2, "column": 6 }
+      "expected": {
+        "code": "unexpected-candidate-token",
+        "phase": "parse",
+        "line": 2,
+        "column": 6
+      }
     },
     {
       "id": "MUT-S1-CAPABILITY-PREFIX",
@@ -23,7 +33,12 @@
       "scope": "capability-sigil",
       "search": "cap @stdout:",
       "replacement": "cap $stdout:",
-      "expected": { "code": "unexpected-candidate-token", "phase": "parse", "line": 3, "column": 5 }
+      "expected": {
+        "code": "unexpected-candidate-token",
+        "phase": "parse",
+        "line": 3,
+        "column": 5
+      }
     },
     {
       "id": "MUT-S2-CAPABILITY-PREFIX",
@@ -31,7 +46,12 @@
       "scope": "capability-sigil",
       "search": "cap $stdout:",
       "replacement": "cap @stdout:",
-      "expected": { "code": "unexpected-candidate-token", "phase": "parse", "line": 3, "column": 5 }
+      "expected": {
+        "code": "unexpected-candidate-token",
+        "phase": "parse",
+        "line": 3,
+        "column": 5
+      }
     },
     {
       "id": "MUT-S2-UNPINNED-REFERENCE",
@@ -39,7 +59,12 @@
       "scope": "schema-reference",
       "search": "process.stdout@0.1.0",
       "replacement": "process.stdout",
-      "expected": { "code": "unpinned-schema-reference", "phase": "parse", "line": 3, "column": 14 }
+      "expected": {
+        "code": "unpinned-schema-reference",
+        "phase": "parse",
+        "line": 3,
+        "column": 14
+      }
     },
     {
       "id": "MUT-S2-LEADING-ZERO-REVISION",
@@ -47,7 +72,12 @@
       "scope": "schema-reference",
       "search": "process.stdout@0.1.0",
       "replacement": "process.stdout@01.1.0",
-      "expected": { "code": "invalid-schema-reference", "phase": "parse", "line": 3, "column": 14 }
+      "expected": {
+        "code": "invalid-schema-reference",
+        "phase": "parse",
+        "line": 3,
+        "column": 14
+      }
     },
     {
       "id": "MUT-S2-ALIAS-ROLE-CROSSING",
@@ -55,7 +85,12 @@
       "scope": "token-role",
       "search": "%printed =",
       "replacement": "%uabcdefg =",
-      "expected": { "code": "reserved-canonical-label", "phase": "parse", "line": 5, "column": 3 }
+      "expected": {
+        "code": "reserved-canonical-label",
+        "phase": "parse",
+        "line": 5,
+        "column": 3
+      }
     },
     {
       "id": "MUT-S2-SOURCE-FORM",
@@ -63,7 +98,12 @@
       "scope": "source-form",
       "search": "re 0.1 compact\n",
       "replacement": "re 0.1 canonical\n",
-      "expected": { "code": "unsupported-bakeoff-source-form", "phase": "dispatch", "line": 1, "column": 1 }
+      "expected": {
+        "code": "unsupported-bakeoff-source-form",
+        "phase": "dispatch",
+        "line": 1,
+        "column": 1
+      }
     },
     {
       "id": "MUT-S1-CAPABILITY-CALL-PREFIX",
@@ -71,7 +111,12 @@
       "scope": "capability-sigil",
       "search": "@stdout.write",
       "replacement": "$stdout.write",
-      "expected": { "code": "unexpected-candidate-token", "phase": "parse", "line": 5, "column": 14 }
+      "expected": {
+        "code": "unexpected-candidate-token",
+        "phase": "parse",
+        "line": 5,
+        "column": 14
+      }
     },
     {
       "id": "MUT-S2-CAPABILITY-CALL-PREFIX",
@@ -79,7 +124,12 @@
       "scope": "capability-sigil",
       "search": "$stdout.write",
       "replacement": "@stdout.write",
-      "expected": { "code": "unexpected-candidate-token", "phase": "parse", "line": 5, "column": 14 }
+      "expected": {
+        "code": "unexpected-candidate-token",
+        "phase": "parse",
+        "line": 5,
+        "column": 14
+      }
     },
     {
       "id": "MUT-S2-NUMERIC-LEADING-PLUS",
@@ -87,7 +137,13 @@
       "scope": "numeric-format",
       "search": "code: 0",
       "replacement": "code: +1",
-      "expected": { "code": "invalid-numeric-literal", "phase": "parse", "line": 7, "column": 33, "reason": "leading-plus" }
+      "expected": {
+        "code": "invalid-numeric-literal",
+        "phase": "parse",
+        "line": 7,
+        "column": 33,
+        "reason": "leading-plus"
+      }
     },
     {
       "id": "MUT-S2-NUMERIC-EXPONENT",
@@ -95,7 +151,13 @@
       "scope": "numeric-format",
       "search": "code: 0",
       "replacement": "code: 1e3",
-      "expected": { "code": "invalid-numeric-literal", "phase": "parse", "line": 7, "column": 33, "reason": "exponent" }
+      "expected": {
+        "code": "invalid-numeric-literal",
+        "phase": "parse",
+        "line": 7,
+        "column": 33,
+        "reason": "exponent"
+      }
     },
     {
       "id": "MUT-S2-NUMERIC-LEADING-ZERO",
@@ -103,7 +165,13 @@
       "scope": "numeric-format",
       "search": "code: 0",
       "replacement": "code: 01",
-      "expected": { "code": "invalid-numeric-literal", "phase": "parse", "line": 7, "column": 33, "reason": "leading-zero" }
+      "expected": {
+        "code": "invalid-numeric-literal",
+        "phase": "parse",
+        "line": 7,
+        "column": 33,
+        "reason": "leading-zero"
+      }
     },
     {
       "id": "MUT-S2-NUMERIC-NEGATIVE-ZERO",
@@ -111,7 +179,13 @@
       "scope": "numeric-format",
       "search": "code: 0",
       "replacement": "code: -0.00",
-      "expected": { "code": "invalid-numeric-literal", "phase": "parse", "line": 7, "column": 33, "reason": "negative-zero" }
+      "expected": {
+        "code": "invalid-numeric-literal",
+        "phase": "parse",
+        "line": 7,
+        "column": 33,
+        "reason": "negative-zero"
+      }
     },
     {
       "id": "MUT-S2-NUMERIC-DIGIT-SEPARATOR",
@@ -119,7 +193,13 @@
       "scope": "numeric-format",
       "search": "code: 0",
       "replacement": "code: 1_000",
-      "expected": { "code": "invalid-numeric-literal", "phase": "parse", "line": 7, "column": 33, "reason": "digit-separator" }
+      "expected": {
+        "code": "invalid-numeric-literal",
+        "phase": "parse",
+        "line": 7,
+        "column": 33,
+        "reason": "digit-separator"
+      }
     },
     {
       "id": "MUT-S2-NUMERIC-MALFORMED-DECIMAL",
@@ -127,7 +207,13 @@
       "scope": "numeric-format",
       "search": "code: 0",
       "replacement": "code: 1.",
-      "expected": { "code": "invalid-numeric-literal", "phase": "parse", "line": 7, "column": 33, "reason": "decimal-shape" }
+      "expected": {
+        "code": "invalid-numeric-literal",
+        "phase": "parse",
+        "line": 7,
+        "column": 33,
+        "reason": "decimal-shape"
+      }
     },
     {
       "id": "MUT-S2-MISSING-CAPABILITY-SIGIL",
@@ -135,7 +221,12 @@
       "scope": "capability-sigil",
       "search": "$stdout.write",
       "replacement": "stdout.write",
-      "expected": { "code": "missing-capability-sigil", "phase": "parse", "line": 5, "column": 14 }
+      "expected": {
+        "code": "missing-capability-sigil",
+        "phase": "parse",
+        "line": 5,
+        "column": 14
+      }
     }
   ]
 }

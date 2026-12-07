@@ -3,7 +3,7 @@
 //! The examples index calls `examples/diagnostic-error.re` a "structured
 //! diagnostic and exit 65". That is the Node reference `check`; the native
 //! `revia check` is a parser only and answers with
-//! `re.native-parser-result@0.1.0`, `"ok": true`, exit 0. The native diagnostic
+//! `re.native-parser-result@0.2.0`, `"ok": true`, exit 0. The native diagnostic
 //! appears one stage later, from `translate` or `compile`, as
 //! `unknown-argument` in `re.native-graph-result@0.1.0` with exit 65. The index
 //! now says so, and this test keeps either stage from being described as the
@@ -56,7 +56,7 @@ fn check_answers_with_a_parse_result_and_exit_zero() {
         "check parses and reports the parse result: {}",
         combined(&output)
     );
-    assert_contains(&output, "\"schema\":\"re.native-parser-result@0.1.0\"");
+    assert_contains(&output, "\"schema\":\"re.native-parser-result@0.2.0\"");
     assert_contains(&output, "\"ok\":true");
 }
 
@@ -95,7 +95,7 @@ fn translate_and_compile_report_the_argument_diagnostic() {
 fn the_help_surface_is_the_measured_one() {
     let output = run(&["--help"]);
     assert_eq!(code(&output), 0, "{}", combined(&output));
-    assert_contains(&output, "check <file>");
+    assert_contains(&output, "check [--schema-registry <registry>] <file>");
     assert_contains(&output, "translate <file>");
 }
 
@@ -134,7 +134,7 @@ fn a_valid_example_clears_every_stage() {
 
     let checked = run(&["check", &fixture]);
     assert_eq!(code(&checked), 0, "{}", combined(&checked));
-    assert_contains(&checked, "\"schema\":\"re.native-parser-result@0.1.0\"");
+    assert_contains(&checked, "\"schema\":\"re.native-parser-result@0.2.0\"");
 
     let translated = run(&["translate", &fixture]);
     assert_eq!(code(&translated), 0, "{}", combined(&translated));

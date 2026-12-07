@@ -1,6 +1,7 @@
 # VM failure diagnostics: compatibility decision
 
-Status: **decided 2026-11-08** (decision record, no code change).
+Status: **option B implemented on the development line, 2026-12-05**; the
+original decision and its bounded compatibility rationale follow.
 Scope: the `native-vm-capability-failed` collapse in
 `native/revia-core/src/vm.rs`, recorded as `fault-observed` in
 [availability.md](availability.md) section 3.6 (row 1) and section 4.4.
@@ -135,10 +136,27 @@ measured. This is a wording correction, not a behaviour change.
 | Collapse pinned at the CLI boundary | `wp355_declared_capability_policy_cli.rs:262`; `wp358_policy_rejection_corpus.rs:260` |
 | No receipt exists for a failed execution | `vm.rs` returns `Err` before `build_receipt` in the `BranchResult` arm |
 
-## 8. Not claimed
+## 7a. Implemented option B (2026-12-05)
 
-- No change to the VM, the result schema, or any test in this record.
-- No timeline for option B; it stays a documented follow-up, not a scheduled
-  work package.
-- The four existing `--print-values` tests and the WP-355/WP-358 corpora are
-  untouched and keep passing.
+`execute --failure-details` and `run --failure-details` opt into
+`re.native-host-execution-result@0.3.0` for a collapsed capability failure.
+The diagnostic retains `native-vm-capability-failed` and adds
+`failure: { code, kind }`, using the existing `check-failure` / `host-fault`
+vocabulary. Policy denial now maps to `CheckFailure`, rather than being
+misclassified as a host fault. The VM retains this structured cause in
+`GraphError`; no partial invocation or receipt is emitted.
+
+`wp255_vm_executor` pins both kinds and the precise unknown-declared-member
+code at the VM boundary. `wp63_capability_failure_details_cli` pins the exact
+legacy bytes, policy denial, and an actually reachable return-shape host fault
+at the production CLI. This is a source-line implementation, not a new release
+asset or evidence for a previously published candidate.
+
+## 8. Bounded implementation scope
+
+- The implementation adds the opt-in `@0.3.0` failure envelope; it does not
+  change the default result, produce a partial receipt, or expose guest values.
+- It is measured on the local source build, not on a newly published candidate
+  or on every supported native target.
+- The four existing `--print-values` tests and the WP-355/WP-358 corpora retain
+  their original assertions.

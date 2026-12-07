@@ -1392,7 +1392,7 @@ fn declared_response(
         ))),
         // A policy refusal is its own boundary answer, not a host fault: the
         // adapter was asked for a member this run is not authorized to invoke.
-        Err(StdError::CapabilityDenied) => Ok(CapabilityResponse::host_fault(format!(
+        Err(StdError::CapabilityDenied) => Ok(CapabilityResponse::check_failure(format!(
             "native-host-bridge-capability-denied:{instance}.{member}"
         ))),
         // The only channel that names a declared variant is

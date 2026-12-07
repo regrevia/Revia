@@ -1,14 +1,12 @@
 # WP-4: The Result Value Interface / 结果值接口
 
-Status: route B delivered (CLI value-level evidence); route A (language change)
-**scheduled**, not implemented. This page is the impact analysis required
-before any language-semantics change, and the versioned grammar note it asks
-for lives in
-[`docs/language-reference.md`](../language-reference.md#grammar-note-result-value-binding--文法说明结果值绑定).
+Status: route B delivered (CLI value-level evidence); a bounded native route A
+is now implemented in [`docs/result-value-binding.md`](../result-value-binding.md).
+The Node reference toolchain implements the same bounded compact/canonical/
+build-stub shape. This page retains the impact analysis that preceded the change.
 
-状态：路线 B 已交付（CLI 值级证据）；路线 A（语言变更）**已排期**，未实现。
-本文是语言语义变更前的影响分析；版本化文法说明写在
-[`docs/language-reference.md`](../language-reference.md)。
+状态：路线 B 已交付（CLI 值级证据）；native 与 Node 路线 A 的有界实现见
+[`docs/result-value-binding.md`](../result-value-binding.md)。本文保留语言变更前的影响分析。
 
 Work package index: [`availability.md`](availability.md). Public behaviour
 reference: [`execution-contract.md`](../execution-contract.md).
@@ -104,9 +102,11 @@ to a bare status.
 
 ## 3. Route A: the language change / 语言变更的影响分析
 
-Route A is the full fix: bind and render values in the language itself.
-**Scheduled, not delivered.** The analysis below is what a future work package
-must land against.
+Route A binds and renders values in the language itself. The first bounded
+native slice is now delivered; see [`docs/result-value-binding.md`](../result-value-binding.md)
+for its exact schema, tests, and remaining limits. The analysis below is the
+pre-change impact record, not a claim that every proposed generalization is
+implemented.
 
 ### 3.1 Grammar delta / 文法增量
 
@@ -217,6 +217,22 @@ prints a capability value) without pre-empting the version decision.
    `re.native-project-run@0.2.0`.
    The Node CLI (`src/cli/re.js`) has neither `--print-values` nor
    `runtime-run`, so no equivalence claim is possible in either direction.
+
+## 4a. Issue 57: wildcard evidence in successful checks
+
+Successful native `revia check` results now use
+`re.native-parser-result@0.2.0` and carry `discarded_values`: each wildcard
+branch's binding, statement ordinal, source line, and value type. This closes
+the receipt's silence without changing `ok:true`, graph identity, the grammar,
+or execution. A plain non-`result` return names only its `ok` payload and never
+invents an error variant. Failed parses retain `@0.1.0`.
+
+This is an observation layer, not route A: it does not bind or print the actual
+value, and it does not decide the deferred non-`result` binding-type question.
+`wp57_discarded_value_receipt` covers compact, canonical, a declared plain
+`number.i64`, an empty match surface, and the old diagnostic envelope. The
+release contract accepts the historical parser schema and requires the new
+member only when it sees `@0.2.0`.
 
 ## 5. Evidence / 证据
 

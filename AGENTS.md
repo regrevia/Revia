@@ -20,9 +20,10 @@ Revia repository.
    test.
 3. Add or update a focused test before changing behavior.
 4. Run the focused test, then `npm test` for shared Node behavior.
-5. For Rust changes, run `cargo build --workspace --release --offline` first
-   (the release-evidence test executes `native/target/release/revia`), then
-   `npm run native:record-inputs`, then `cargo test --workspace --offline`,
+5. For Rust changes, run `npm run native:record-inputs -- --rebuild`, then
+   `cargo build --workspace --release --offline` (the release-evidence test
+   executes `native/target/release/revia`), then `npm run native:record-inputs`
+   to finalize the pre-build snapshot, then `cargo test --workspace --offline`,
    `cargo fmt --all -- --check`, and
    `cargo clippy --workspace --offline --all-targets -- -D warnings`. The
    record is what the staleness guards read to tell a binary that answers for

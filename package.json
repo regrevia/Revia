@@ -1,10 +1,27 @@
 {
   "name": "revia-language",
+  "version": "1.0.0-rc.2.2.1",
   "private": true,
   "license": "MPL-2.0",
   "type": "module",
+  "files": [
+    "bin/",
+    "doc/",
+    "docs/",
+    "!docs/assets/",
+    "examples/",
+    "projects/",
+    "runtime/checksums.txt",
+    "src/",
+    "LICENSE*",
+    "NOTICE*",
+    "QUICKSTART.md",
+    "README*",
+    "VERSION"
+  ],
   "bin": {
-    "re": "./src/cli/re.js"
+    "re": "./src/cli/re.js",
+    "revia": "./bin/revia"
   },
   "engines": {
     "node": ">=22.16.0"

@@ -17,14 +17,14 @@ The two toolchains reach that diagnostic at different stages, so the command
 differs. The Node reference toolchain reports it from `check`:
 `npm run re -- check examples/diagnostic-error.re` exits `65` and prints one
 diagnostic line on stderr. The native toolchain's `revia check` is a parser only
-and answers with `re.native-parser-result@0.1.0`, `"ok": true`, exit `0`; there
+and answers with `re.native-parser-result@0.2.0`, `"ok": true`, exit `0`; there
 the diagnostic appears from `revia translate` or `revia compile`, which exit `65`
 with `{"diagnostics":[{"code":"unknown-argument"}],"ok":false,
 "schema":"re.native-graph-result@0.1.0"}`.
 
 两个工具链在不同阶段给出该诊断，命令因此不同：Node 参考工具链由 `check` 给出，
 `npm run re -- check examples/diagnostic-error.re` 退出 `65`，在 stderr 打印一行诊断；
-原生工具链的 `revia check` 只做解析，返回 `re.native-parser-result@0.1.0`、
+原生工具链的 `revia check` 只做解析，返回 `re.native-parser-result@0.2.0`、
 `"ok": true`、退出 `0`，诊断由 `revia translate` 或 `revia compile` 给出，
 退出 `65`，输出 `{"diagnostics":[{"code":"unknown-argument"}],"ok":false,
 "schema":"re.native-graph-result@0.1.0"}`。

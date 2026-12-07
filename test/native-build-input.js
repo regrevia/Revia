@@ -1,6 +1,12 @@
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
+
+import {
+  BUILD_INPUT_RECORD_SCHEMA,
+  BUILD_TRANSACTION_SCHEMA,
+  BUILD_WATCH_SET_SCHEMA,
+} from '../src/toolchain/build-input-contract.js'
 
 // Two guards ask one question: does the binary on disk answer for the source in
 // this tree? `native-binary-staleness.js` asks it about the debug binaries the
@@ -173,6 +179,7 @@ export function buildInputFingerprint(
   })
   if (unreadable.length > 0) throw unreadable[0].error
   const hash = createHash('sha256')
+  hash.update(`${watchSetDigest({ extensions })}\n`)
   for (const path of files) {
     const name = path.slice(directory.length + 1)
     const bytes = createHash('sha256').update(readFileSyncImpl(path)).digest('hex')
@@ -189,28 +196,199 @@ export const fingerprintPath = (binaryPath) => `${binaryPath}.build-inputs`
 // What the binary at `binaryPath` was last built from, or `null` when nothing
 // recorded it. A record that cannot be read is `null` rather than a fault: an
 // unreadable note about a build does not excuse measuring one.
-export function readBuildInputFingerprint(binaryPath, { readFileSyncImpl = readFileSync } = {}) {
-  const path = fingerprintPath(binaryPath)
+export function readBuildInputFingerprint(binaryPath, options = {}) {
+  const record = readBuildInputRecord(binaryPath, options)
+  return record?.input_digest ?? null
+}
+
+export function readBuildInputRecord(
+  binaryPath,
+  { readFileSyncImpl = readFileSync } = {},
+) {
+  let text
   try {
-    const recorded = readFileSyncImpl(path, 'utf8').trim()
-    return recorded.length > 0 ? recorded : null
+    text = readFileSyncImpl(fingerprintPath(binaryPath), 'utf8')
+  } catch (error) {
+    return error?.code === 'ENOENT' ? null : { invalid: true, reason: 'build-input-record-invalid' }
+  }
+  if (text.trim().length === 0) return null
+  try {
+    const record = JSON.parse(text)
+    const fields = ['binary_digest', 'input_digest', 'schema', 'watch_set', 'watch_set_digest']
+    if (record === null || typeof record !== 'object' || Array.isArray(record)
+      || !sameFields(record, fields)
+      || record.schema !== BUILD_INPUT_RECORD_SCHEMA
+      || !DIGEST.test(record.input_digest)
+      || !DIGEST.test(record.binary_digest)
+      || !DIGEST.test(record.watch_set_digest)
+      || record.watch_set === null
+      || typeof record.watch_set !== 'object'
+      || Array.isArray(record.watch_set)) {
+      return { invalid: true, reason: 'build-input-unbound' }
+    }
+    return record
   } catch {
-    return null
+    return {
+      invalid: true,
+      reason: text.trim().startsWith('sha256:')
+        ? 'build-input-unbound'
+        : 'build-input-record-invalid',
+    }
   }
 }
 
 // Record what the binary at `binaryPath` was built from. A caller that has just
 // built is the only one that knows, so this is called after a build rather than
 // guessed from timestamps.
-export function recordBuildInputFingerprint(
+export const buildTransactionPath = (binaryPath) => join(
+  dirname(binaryPath),
+  '..',
+  '.build-transactions',
+  `${basename(dirname(binaryPath))}-${basename(binaryPath)}.json`,
+)
+
+export function beginBuildInputTransaction(
   binaryPath,
   sourceRoot,
   { writeFileSyncImpl = writeFileSync, ...options } = {},
 ) {
+  const current = buildInputFingerprint(sourceRoot, options)
+  const existing = readOptionalTransaction(binaryPath)
+  if (existing !== null) {
+    if (existing.input_digest !== current) {
+      throw failure('build-transaction-input-changed')
+    }
+    return existing
+  }
+  const transaction = {
+    binary_before: existsSync(binaryPath)
+      ? { digest: fileDigest(binaryPath) }
+      : { digest: null },
+    input_digest: current,
+    schema: BUILD_TRANSACTION_SCHEMA,
+    watch_set: watchSetDescriptor(options),
+    watch_set_digest: watchSetDigest(options),
+  }
+  writeJsonAtomic(buildTransactionPath(binaryPath), transaction, writeFileSyncImpl)
+  return { ...transaction, path: buildTransactionPath(binaryPath) }
+}
+
+export function cancelBuildInputTransaction(binaryPath) {
+  rmSync(buildTransactionPath(binaryPath), { force: true })
+}
+
+export function finishBuildInputTransaction(binaryPath, sourceRoot, options = {}) {
+  const transaction = readBuildInputTransaction(binaryPath, sourceRoot, options)
+  return recordBuildInputFingerprint(binaryPath, sourceRoot, { ...options, transaction })
+}
+
+export function recordBuildInputFingerprint(
+  binaryPath,
+  sourceRoot,
+  {
+    transaction,
+    allowUnchangedBinary = false,
+    writeFileSyncImpl = writeFileSync,
+    ...options
+  } = {},
+) {
+  if (transaction === undefined) throw failure('build-transaction-required')
+  const watchDigest = watchSetDigest(options)
+  if (transaction.schema !== BUILD_TRANSACTION_SCHEMA
+    || transaction.watch_set_digest !== watchDigest) {
+    throw failure('build-watch-set-changed')
+  }
   const fingerprint = buildInputFingerprint(sourceRoot, options)
-  writeFileSyncImpl(fingerprintPath(binaryPath), `${fingerprint}\n`)
+  if (fingerprint !== transaction.input_digest) {
+    throw failure('build-input-changed-during-build')
+  }
+  const binaryDigest = fileDigest(binaryPath)
+  if (!allowUnchangedBinary) {
+    const before = transaction.binary_before
+    if (before === null || typeof before !== 'object'
+      || (before.digest !== null && !DIGEST.test(before.digest))) {
+      throw failure('build-transaction-invalid')
+    }
+    if (before.digest !== null && before.digest === binaryDigest) {
+      throw failure('build-output-not-produced')
+    }
+  }
+  const record = {
+    binary_digest: binaryDigest,
+    input_digest: fingerprint,
+    schema: BUILD_INPUT_RECORD_SCHEMA,
+    watch_set: watchSetDescriptor(options),
+    watch_set_digest: watchDigest,
+  }
+  writeJsonAtomic(fingerprintPath(binaryPath), record, writeFileSyncImpl)
+  if (transaction.path === buildTransactionPath(binaryPath)) {
+    rmSync(transaction.path, { force: true })
+  }
   return fingerprint
 }
+
+function readOptionalTransaction(binaryPath) {
+  try {
+    const value = JSON.parse(readFileSync(buildTransactionPath(binaryPath), 'utf8'))
+    if (value.schema !== BUILD_TRANSACTION_SCHEMA
+      || !DIGEST.test(value.input_digest)
+      || !DIGEST.test(value.watch_set_digest)) {
+      throw failure('build-transaction-invalid')
+    }
+    return { ...value, path: buildTransactionPath(binaryPath) }
+  } catch (error) {
+    if (error?.code === 'ENOENT') return null
+    throw error
+  }
+}
+
+function readBuildInputTransaction(binaryPath, sourceRoot, options) {
+  const transaction = readOptionalTransaction(binaryPath)
+  if (transaction === null) throw failure('build-transaction-unrecorded')
+  if (transaction.watch_set_digest !== watchSetDigest(options)) {
+    throw failure('build-watch-set-changed')
+  }
+  if (transaction.input_digest !== buildInputFingerprint(sourceRoot, options)) {
+    throw failure('build-input-changed-during-build')
+  }
+  return transaction
+}
+
+function watchSetDescriptor({ extensions = WATCHED_EXTENSIONS } = {}) {
+  return {
+    excluded_directories: [...SKIPPED_DIRECTORIES].sort(),
+    extensions: [...extensions].sort(),
+    files: [...WATCHED_FILENAMES].sort(),
+    schema: BUILD_WATCH_SET_SCHEMA,
+  }
+}
+
+function watchSetDigest(options) {
+  return `sha256:${createHash('sha256').update(JSON.stringify(watchSetDescriptor(options))).digest('hex')}`
+}
+
+function fileDigest(path) {
+  return `sha256:${createHash('sha256').update(readFileSync(path)).digest('hex')}`
+}
+
+function writeJsonAtomic(path, value, writeImpl) {
+  mkdirSync(dirname(path), { recursive: true })
+  const temporary = `${path}.tmp-${process.pid}`
+  writeImpl(temporary, `${JSON.stringify(value)}\n`)
+  renameSync(temporary, path)
+}
+
+function sameFields(value, expected) {
+  const actual = Object.keys(value).sort()
+  return actual.length === expected.length
+    && actual.every((key, index) => key === expected[index])
+}
+
+function failure(code) {
+  return Object.assign(new Error(code), { code })
+}
+
+const DIGEST = /^sha256:[0-9a-f]{64}$/u
 
 // `absent`  — there is no binary at `binaryPath`.
 // `stale`   — the binary is not newer than the newest watched build input, so it
@@ -230,7 +408,7 @@ export function binaryBuildState(
     statSyncImpl = statSync,
     readdirSyncImpl = readdirSync,
     onUnreadableSource = 'throw',
-    fingerprintImpl = readBuildInputFingerprint,
+    fingerprintImpl = readBuildInputRecord,
   } = {},
 ) {
   if (!existsSyncImpl(binaryPath)) return { state: 'absent', reason: 'absent' }
@@ -239,7 +417,19 @@ export function binaryBuildState(
   // timestamp comparison below stays for the trees nothing recorded.
   const recorded = fingerprintImpl(binaryPath)
   if (recorded !== null) {
-    if (buildInputFingerprint(sourceRoot, { extensions, statSyncImpl, readdirSyncImpl }) !== recorded) {
+    if (recorded.invalid === true) {
+      return { state: 'stale', reason: recorded.reason ?? 'build-input-record-invalid' }
+    }
+    if (recorded.watch_set_digest !== watchSetDigest({ extensions })
+      || JSON.stringify(recorded.watch_set)
+        !== JSON.stringify(watchSetDescriptor({ extensions }))) {
+      return { state: 'stale', reason: 'build-watch-set-changed' }
+    }
+    if (recorded.binary_digest !== fileDigest(binaryPath)) {
+      return { state: 'stale', reason: 'binary-changed' }
+    }
+    if (buildInputFingerprint(sourceRoot, { extensions, statSyncImpl, readdirSyncImpl })
+      !== recorded.input_digest) {
       return { state: 'stale', reason: 'build-input-changed' }
     }
     return { state: 'fresh', reason: 'build-input-matches' }

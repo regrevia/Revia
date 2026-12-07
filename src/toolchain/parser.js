@@ -1,3 +1,4 @@
+import { languageEdition } from './edition-contract.js'
 import { parseExecutableGrammar } from './executable-grammar.js'
 import { isCanonicalBytes } from './bytes-literal.js'
 import { tokenizeCompactSource } from './compact-lexer.js'
@@ -22,6 +23,24 @@ export function parseProgram(source, { file = '<input>' } = {}) {
         file,
         phase: 'dispatch',
         rule: 'header.source-form',
+        start: 0,
+      })],
+      ok: false,
+    }
+  }
+  const edition = languageEdition(grammar.value.version)
+  if (!['compact-result-wildcard@0.1', 'compact-result-binding@0.2'].includes(
+    edition?.grammar,
+  )) {
+    return {
+      diagnostics: [createSourceDiagnostic(source, {
+        actual: edition?.grammar ?? null,
+        code: 'unsupported-language-edition',
+        end: source.indexOf('\n'),
+        expected: 'compact-result-wildcard@0.1',
+        file,
+        phase: 'dispatch',
+        rule: 'header.language-edition',
         start: 0,
       })],
       ok: false,
@@ -86,7 +105,7 @@ export function parseCompactProgramBody(
     const statements = []
     while (cursor.peek().text !== '}') {
       statements.push(
-        parseStatement(cursor, file, capabilities, statements.length),
+        parseStatement(cursor, file, capabilities, statements.length, version),
       )
     }
     cursor.expect('}')
@@ -115,7 +134,7 @@ export function parseCompactProgramBody(
   }
 }
 
-function parseStatement(cursor, file, capabilities, index) {
+function parseStatement(cursor, file, capabilities, index, version) {
   const token = cursor.peek()
   if (token.text.startsWith('%')) {
     const binding = takeCompactAlias(cursor, 'value binding')
@@ -125,7 +144,7 @@ function parseStatement(cursor, file, capabilities, index) {
       id: `statement:${index}`,
       kind: 'let',
       location: locationOf(binding, file),
-      value: parseCall(cursor, file, capabilities),
+      value: parseCall(cursor, file, capabilities, version),
     }
   }
   if (token.text === 'return') {
@@ -134,13 +153,13 @@ function parseStatement(cursor, file, capabilities, index) {
       id: `statement:${index}`,
       kind: 'return',
       location: locationOf(returnToken, file),
-      value: parseMatch(cursor, file, capabilities),
+      value: parseMatch(cursor, file, capabilities, version),
     }
   }
   cursor.fail(token, 'let or return statement')
 }
 
-function parseMatch(cursor, file, capabilities) {
+function parseMatch(cursor, file, capabilities, version) {
   const matchToken = cursor.expect('match')
   const input = takeCompactAlias(cursor, 'matched value')
   cursor.expect('{')
@@ -148,13 +167,17 @@ function parseMatch(cursor, file, capabilities) {
   while (cursor.peek().text !== '}') {
     const variant = cursor.take('match variant')
     cursor.expect('(')
-    cursor.expect('_')
+    const binding = version === '0.2' && cursor.peek().text.startsWith('%')
+      ? takeCompactAlias(cursor, 'result binding').text
+      : null
+    if (binding === null) cursor.expect('_')
     cursor.expect(')')
     cursor.expect('=>')
     branches.push({
+      ...(binding === null ? {} : { binding }),
       kind: 'match-branch',
       location: locationOf(variant, file),
-      value: parseCall(cursor, file, capabilities),
+      value: parseCall(cursor, file, capabilities, version),
       variant: variant.text,
     })
   }
@@ -171,7 +194,7 @@ function parseMatch(cursor, file, capabilities) {
   }
 }
 
-function parseCall(cursor, file, capabilities) {
+function parseCall(cursor, file, capabilities, version) {
   const operation = cursor.take('operation call')
   const memberSeparator = operation.text.lastIndexOf('.')
   let target
@@ -186,11 +209,11 @@ function parseCall(cursor, file, capabilities) {
       member: operation.text.slice(memberSeparator + 1),
       schemaReference: capability?.reference ?? null,
     }
-  } else if (operation.text === 'process.exit') {
+  } else if (['process.exit', 'std.bytes.decode_utf8'].includes(operation.text)) {
     target = {
       kind: 'pure-operation',
       operation: operation.text,
-      schemaReference: 'process.exit@0.1.0',
+      schemaReference: `${operation.text}@0.1.0`,
     }
   } else {
     cursor.fail(
@@ -208,6 +231,7 @@ function parseCall(cursor, file, capabilities) {
       argument.value,
       target,
       argument.name?.text ?? null,
+      version,
     )
     arguments_.push(argumentValue(argument, literal, file))
     if (cursor.peek().text !== ',') break
@@ -223,7 +247,17 @@ function parseCall(cursor, file, capabilities) {
   }
 }
 
-function parseLiteral(cursor, token, target, argumentName) {
+function parseLiteral(cursor, token, target, argumentName, version) {
+  if (version === '0.2' && token.text.startsWith('%')) {
+    if (!isCompactAliasToken(token.text)) {
+      cursor.fail(
+        token,
+        'compact alias not starting with %u',
+        token.text.startsWith('%u') ? 'reserved-canonical-label' : 'unexpected-token',
+      )
+    }
+    return { kind: 'value-reference', name: token.text }
+  }
   if (isBytesArgument(target, argumentName)) {
     if (token.kind !== 'string' || !isCanonicalBytes(token.value)) {
       cursor.fail(
@@ -301,6 +335,9 @@ function parseLiteral(cursor, token, target, argumentName) {
 }
 
 function isBytesArgument(target, argumentName) {
+  if (target.kind === 'pure-operation'
+    && target.operation === 'std.bytes.decode_utf8'
+    && (argumentName === null || argumentName === 'value')) return true
   return (
     target.kind === 'capability-member' &&
     target.schemaReference === 'fs.write@0.1.0' &&
@@ -360,9 +397,18 @@ function argumentValue(argument, literal, file) {
   return {
     location: locationOf(argument.name ?? argument.value, file),
     name: argument.name?.text ?? null,
-    // Inline compact literal: a creator lowers this into a literal graph node
-    // and replaces it with a value edge. The parser assigns no stable identity.
-    literal,
+    ...(literal.kind === 'value-reference'
+      ? {
+        source: {
+          endpoint: literal.name,
+          kind: 'value-edge',
+        },
+      }
+      : {
+        // Inline compact literal: a creator lowers this into a literal graph node
+        // and replaces it with a value edge. The parser assigns no stable identity.
+        literal,
+      }),
   }
 }
 

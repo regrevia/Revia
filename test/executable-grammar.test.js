@@ -79,30 +79,30 @@ test('executable grammar reads only an exact first physical line', () => {
 })
 
 test('executable grammar separates version syntax from version support', () => {
-  const source = 're 0.2 compact\n'
+  const source = 're 0.3 compact\n'
   const result = parseExecutableGrammar(source)
 
   assert.equal(result.ok, false)
   assert.deepEqual(result.diagnostics[0], {
-    actual: '0.2',
+    actual: '0.3',
     byte_end: 6,
     byte_start: 3,
     code: 'unsupported-language-version',
     column: 4,
     end_column: 7,
     end_line: 1,
-    expected: ['0.1'],
+    expected: ['0.1', '0.2'],
     file: '<input>',
-    lexeme: '0.2',
+    lexeme: '0.3',
     line: 1,
     phase: 'header',
     repair: {
       action: 'choose',
-      expected: ['0.1'],
+      expected: ['0.1', '0.2'],
     },
     rule: 'header.language-version',
     schema: 're.source-diagnostic@0.1.0',
     severity: 'error',
-    supported: ['0.1'],
+    supported: ['0.1', '0.2'],
   })
 })
