@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -23,6 +23,11 @@ async function fixture(context) {
   await mkdir(join(native, 'target/release'), { recursive: true })
   await writeFile(source, 'source-A\n')
   await writeFile(binary, 'binary-A\n')
+  // The missing-record case measures the record diagnostic, not whether two
+  // filesystem writes happen to share a millisecond. Ext4/Node 22.16.0 exposed
+  // that boundary in hosted CI: the guard correctly answered `source-equal`.
+  // Preserve the intended older-source condition without changing its bytes.
+  await utimes(source, new Date('2000-01-01T00:00:00.000Z'), new Date('2000-01-01T00:00:00.000Z'))
   return { binary, native, source }
 }
 

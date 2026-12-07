@@ -72,6 +72,8 @@ esac
 test('each native lane establishes a build record before verifying or measuring it', () => {
   const mac = VALIDATE.slice(VALIDATE.indexOf('  macos-native:'));
   const packageStep = mac.indexOf('sh scripts/package-native-release.sh --build');
+  // Repo-hosted macOS support is macos-15, not macos-14-arm64-us-default.
+  assert.match(mac, /runs-on: macos-15\n/u);
   const check = mac.indexOf('record-release-build-inputs.js --root .. --check');
   assert.ok(packageStep >= 0);
   assert.ok(check > packageStep, 'a clean macOS runner must package/finalize the binary before --check');
