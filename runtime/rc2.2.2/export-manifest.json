@@ -24,8 +24,8 @@
     },
     {
       "path": "checksums.txt",
-      "sha256": "sha256:6c0d2595d35dd54c76bc53e2a6dde1957d096b07861a0c8fc506a950af5fdf66",
-      "size": 785
+      "sha256": "sha256:83b3840f7ce1eae866433f008365a8deec1ac6614f7e90e36ad7c9f5c1b17ca2",
+      "size": 1387
     },
     {
       "path": "revia-1.0.0-rc.2.2.2-darwin-arm64.tar.gz",
