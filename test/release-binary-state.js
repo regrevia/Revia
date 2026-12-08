@@ -43,10 +43,11 @@ import { join } from 'node:path'
 
 import { binaryBuildState, newestBuildInput } from './native-build-input.js'
 
-const RELEASE_PARTS = ['native', 'target', 'release', 'revia']
+const RELEASE_PARTS = ['native', 'target', 'release']
+const RELEASE_EXECUTABLE = process.platform === 'win32' ? 'revia.exe' : 'revia'
 
 export function releaseBinaryPath(repositoryRoot) {
-  return join(repositoryRoot, ...RELEASE_PARTS)
+  return join(repositoryRoot, ...RELEASE_PARTS, RELEASE_EXECUTABLE)
 }
 
 // The newest watched build input, as a path and an mtime, or `null` when the
