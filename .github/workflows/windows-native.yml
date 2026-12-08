@@ -55,9 +55,9 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          if (-not (Get-Command sqlite3 -ErrorAction SilentlyContinue)) {
-            choco install sqlite -y --no-progress
-          }
+          # Do not inherit a moving latest CLI. The 3.55.0 build failed the
+          # piped transaction probe on this host; 3.54.1 already passed it.
+          choco install sqlite -y --no-progress --version 3.54.1 --allow-downgrade
           $sqlite = (Get-Command sqlite3 -ErrorAction Stop).Source
           if ($sqlite.StartsWith("$env:ProgramData\chocolatey\bin\", [StringComparison]::OrdinalIgnoreCase)) {
             # The conformance child clears PATH and writes SQL over stdin.
@@ -69,7 +69,10 @@ jobs:
             $sqlite = $nativeSqlite
           }
           "REVIA_TEST_SQLITE=$sqlite" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          & $sqlite --version
+          $sqliteVersion = & $sqlite --version
+          if ($LASTEXITCODE -ne 0 -or -not "$sqliteVersion".StartsWith('3.54.1 ')) {
+            throw "expected pinned native SQLite 3.54.1, got: $sqliteVersion"
+          }
 
       - name: Run native workspace tests
         shell: pwsh
