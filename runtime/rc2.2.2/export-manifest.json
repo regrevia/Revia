@@ -1,0 +1,56 @@
+{
+  "schema": "revia.public-rc-export@1.0.0",
+  "version": "1.0.0-rc.2.2.2",
+  "tag": "v1.0.0-rc.2.2.2",
+  "status": "measured-native",
+  "source_commit": "788edc11c16cbe062e7d5e7ad5d52349b65da527",
+  "source_inventory_digest": "sha256:218779d94c8686b4ba356e38fed545aef814c0b5c9bd96336cb067f007c10ee9",
+  "license_sha256": "sha256:66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
+  "targets": [
+    "darwin-arm64",
+    "linux-x64",
+    "windows-x64"
+  ],
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "sha256:66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
+      "size": 16727
+    },
+    {
+      "path": "NOTICE.md",
+      "sha256": "sha256:c6f817b8ac29de4d6d13634a35182dbfeb286c2a7f776f5048e8cbf69a9a77bb",
+      "size": 399
+    },
+    {
+      "path": "checksums.txt",
+      "sha256": "sha256:cc403a9fd25138ba16eedb1f39ffa67a6801d9afe857bdc2ebf3017542221955",
+      "size": 1387
+    },
+    {
+      "path": "revia-1.0.0-rc.2.2.2-darwin-arm64.tar.gz",
+      "sha256": "sha256:7a53f5f3c63876c16165f22c8e1c448af33f1caace9e773854d1ef9be3b78b18",
+      "size": 1680696
+    },
+    {
+      "path": "revia-1.0.0-rc.2.2.2-linux-x64.tar.gz",
+      "sha256": "sha256:ca7a34d437d9c4e7d76fada63b36216ff807ad7800e6d34cdfd0524b61563ba0",
+      "size": 1844457
+    },
+    {
+      "path": "revia-1.0.0-rc.2.2.2-windows-x64.zip",
+      "sha256": "sha256:f8b9acb84d5ae5152012f665a9989c960ca99b77a0960eb5bfb831020ffa78cd",
+      "size": 1674892
+    },
+    {
+      "path": "revia-language-1.0.0-rc.2.2.2.tgz",
+      "sha256": "sha256:498e2bcefe827fdcd330bd576b1516cda9a7dd8a83c886eb3bfdd14b06302594",
+      "size": 805962
+    },
+    {
+      "path": "revia.rb",
+      "sha256": "sha256:e9f07a88361318f11f89b24c11d3c1b9c6b953b880034467593817210b960ffb",
+      "size": 1250
+    }
+  ]
+}

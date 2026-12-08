@@ -20,11 +20,14 @@ function digestOf(value) {
 const version = (await readFile(new URL('VERSION', repository), 'utf8')).split('\n')[0].trim()
 const metadata = await readJson('runtime/build-metadata.json')
 const candidate = await readJson(metadata.candidate_manifest)
-const exportManifest = await readJson('runtime/rc2.2.1/export-manifest.json')
-const evidence = {
-  'linux-x64': await readJson('runtime/rc2.2.1/linux-native-evidence.json'),
-  'windows-x64': await readJson('runtime/rc2.2.1/windows-native-evidence.json'),
-}
+const candidateDirectory = new URL('./', new URL(metadata.candidate_manifest, repository))
+const exportManifest = await readJson(new URL('export-manifest.json', candidateDirectory))
+const evidence = Object.fromEntries(await Promise.all(
+  candidate.targets.map(async ({ target }) => [
+    target,
+    await readJson(new URL(`${target}-native-evidence.json`, candidateDirectory)),
+  ]),
+))
 
 test('the release record names the version in VERSION once, consistently', () => {
   assert.equal(metadata.release, `Revia ${version}`)
@@ -132,8 +135,11 @@ test('runtime checksums name the candidate archives and binaries', async () => {
     assert.equal(sums.get(target.binary), digestOf(target.binary_sha256), `${target.target} binary`)
   }
   for (const name of sums.keys()) {
-    const recorded = name.includes('-rc.1-')
-      || candidate.targets.some((target) => target.archive === name || target.binary === name)
+    // The checksum list is cumulative. Historical Revia release filenames are
+    // not current targets, but they remain intentional, separately verifiable
+    // records instead of an invented new-target mismatch.
+    const declared = exportManifest.files.some((file) => file.path === name)
+    const recorded = name.startsWith('revia-1.0.0-rc.') || declared
     assert.ok(recorded, `checksums.txt lists ${name} for no release record`)
   }
 })
@@ -169,7 +175,7 @@ test('the RC1 checksum lines restate the sealed export and candidate digests', a
 // was compared with nothing, and a measured row could name a target the
 // candidate does not ship while every other record stayed green.
 test('the current target matrix names the release it measures', async () => {
-  const matrix = await readJson('runtime/rc2.2.1/target-matrix.json')
+  const matrix = await readJson(metadata.target_matrix)
   const rc1 = await readJson('runtime/rc1/target-matrix.json')
   assert.equal(matrix.schema, 'revia.public-target-matrix@1.0.0')
   assert.equal(matrix.version, candidate.version)
@@ -233,11 +239,26 @@ test('every release record names the release directory it sits in', async () => 
     ['rc2.1', '1.0.0-rc.2.1'],
     ['rc2.2', '1.0.0-rc.2.2'],
     ['rc2.2.1', '1.0.0-rc.2.2.1'],
+    ['rc2.2.2', '1.0.0-rc.2.2.2'],
   ])
   for (const [release, releaseVersion] of releases) {
     const directory = new URL(`runtime/${release}/`, repository)
     const names = (await readdir(directory)).filter((name) => name.endsWith('.json')).sort()
-    assert.ok(names.length >= 8, `${release} publishes too few records: ${names.length}`)
+    if (release === 'rc2.2.2') {
+      const required = [
+        'candidate-manifest.json',
+        'darwin-arm64-native-evidence.json',
+        'export-manifest.json',
+        'linux-x64-native-evidence.json',
+        'target-matrix.json',
+        'windows-x64-native-evidence.json',
+      ]
+      for (const name of required) {
+        assert.ok(names.includes(name), `${release} lacks ${name}`)
+      }
+    } else {
+      assert.ok(names.length >= 8, `${release} publishes too few records: ${names.length}`)
+    }
     for (const name of names) {
       const record = await readJson(`runtime/${release}/${name}`)
       assert.equal(

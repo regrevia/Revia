@@ -49,10 +49,11 @@ assert.equal(
   '598c836cc8838ab3cdbc66a36ee350aa05ed67d1c9e9cedbb5862751e716ab71',
 )
 NODE
-elif [ "$VERSION" = '1.0.0-rc.2.1' ] || [ "$VERSION" = '1.0.0-rc.2.2' ] || [ "$VERSION" = '1.0.0-rc.2.2.1' ]; then
+elif [ "$VERSION" = '1.0.0-rc.2.1' ] || [ "$VERSION" = '1.0.0-rc.2.2' ] || [ "$VERSION" = '1.0.0-rc.2.2.1' ] || [ "$VERSION" = '1.0.0-rc.2.2.2' ]; then
 RC_ROOT='runtime/rc2.1'
 [ "$VERSION" = '1.0.0-rc.2.2' ] && RC_ROOT='runtime/rc2.2'
 [ "$VERSION" = '1.0.0-rc.2.2.1' ] && RC_ROOT='runtime/rc2.2.1'
+[ "$VERSION" = '1.0.0-rc.2.2.2' ] && RC_ROOT='runtime/rc2.2.2'
 REVIA_RC_ROOT="$RC_ROOT" \
 REVIA_EXPECTED_VERSION="$VERSION" \
 node --input-type=module <<'NODE'
@@ -68,6 +69,9 @@ const checksums = readFileSync('runtime/checksums.txt', 'utf8')
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
 assert.equal(manifest.version, process.env.REVIA_EXPECTED_VERSION || '1.0.0-rc.2.1')
+const licensePath = manifest.version === '1.0.0-rc.2.2.2' ? 'LICENSE' : 'LICENSE-RC.md'
+const noticePath = manifest.version === '1.0.0-rc.2.2.2' ? 'NOTICE.md' : 'NOTICE-RC.md'
+
 assert.equal(manifest.tag, `v${manifest.version}`)
 assert.equal(candidate.version, manifest.version)
 assert.equal(candidate.status, 'measured-native')
@@ -77,6 +81,17 @@ if (manifest.version === '1.0.0-rc.2.1') {
   assert.equal(matrix.targets.find(({ target }) => target === 'windows-x64').status, 'measured-native')
   assert.match(checksums, new RegExp(`^[0-9a-f]{64}  revia-${manifest.version}-windows-x64\\.zip$`, 'm'))
   assert.match(checksums, new RegExp(`^[0-9a-f]{64}  revia-${manifest.version}-windows-x64$`, 'm'))
+} else if (manifest.version === '1.0.0-rc.2.2.2') {
+  const targets = ['darwin-arm64', 'linux-x64', 'windows-x64']
+  assert.deepEqual(manifest.targets.sort(), targets)
+  const lines = checksums.split(/\r?\n/u)
+  const hasChecksum = (name) => lines.some((line) =>
+    /^[0-9a-f]{64}$/u.test(line.slice(0, 64)) && line.slice(66) === name)
+  for (const target of targets) {
+    assert.equal(matrix.targets.find(({ target: name }) => name === target).status, 'measured-native')
+    assert.ok(hasChecksum(`revia-${manifest.version}-${target}${target === 'windows-x64' ? '.zip' : '.tar.gz'}`), target)
+    assert.ok(hasChecksum(`revia-${manifest.version}-${target}`), target)
+  }
 } else {
   assert.deepEqual(manifest.targets.sort(), ['linux-x64', 'windows-x64'])
   assert.equal(matrix.targets.find(({ target }) => target === 'linux-x64').status, 'measured-native')
@@ -87,12 +102,12 @@ if (manifest.version === '1.0.0-rc.2.1') {
   assert.match(checksums, new RegExp(`^[0-9a-f]{64}  revia-${manifest.version}-windows-x64$`, 'm'))
 }
 assert.equal(
-  manifest.files.find(({ path }) => path === 'LICENSE-RC.md').sha256,
-  `sha256:${sha256(readFileSync('LICENSE-RC.md'))}`,
+  manifest.files.find(({ path }) => path === licensePath).sha256,
+  `sha256:${sha256(readFileSync(licensePath))}`,
 )
 assert.equal(
-  manifest.files.find(({ path }) => path === 'NOTICE-RC.md').sha256,
-  `sha256:${sha256(readFileSync('NOTICE-RC.md'))}`,
+  manifest.files.find(({ path }) => path === noticePath).sha256,
+  `sha256:${sha256(readFileSync(noticePath))}`,
 )
 NODE
 else

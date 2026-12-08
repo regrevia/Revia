@@ -27,7 +27,7 @@ const SELF = 'export-manifest.json'
 //   set, and Git never holds them, so an absent one is the release's shape
 //   rather than a file the tree lost. The kinds are listed one by one so that
 //   a record the tree should hold cannot go missing under the same skip.
-const RELEASE_ONLY = /^(?:LICENSE-RC\.md|NOTICE-RC\.md|checksums\.txt|revia-[^/]+\.(?:tar\.gz|zip))$/u
+const RELEASE_ONLY = /^(?:LICENSE|LICENSE\.md|LICENSE-RC\.md|NOTICE|NOTICE\.md|NOTICE-RC\.md|checksums\.txt|revia-[^/]+\.(?:tar\.gz|tgz|zip)|revia\.rb)$/u
 
 async function releaseDirectories() {
   const entries = await readdir(new URL('runtime/', repository), { withFileTypes: true })

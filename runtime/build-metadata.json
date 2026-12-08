@@ -1,26 +1,34 @@
 {
   "schema": "revia.public-build-metadata@1.0.0",
-  "release": "Revia 1.0.0-rc.2.2.1",
-  "candidate_manifest": "runtime/rc2.2.1/candidate-manifest.json",
-  "target_matrix": "runtime/rc2.2.1/target-matrix.json",
-  "evidence": "runtime/rc2.2.1/linux-native-evidence.json",
+  "release": "Revia 1.0.0-rc.2.2.2",
+  "candidate_manifest": "runtime/rc2.2.2/candidate-manifest.json",
+  "target_matrix": "runtime/rc2.2.2/target-matrix.json",
+  "evidence": "runtime/rc2.2.2/darwin-arm64-native-evidence.json",
   "source_maps_included": false,
   "builds": [
     {
+      "target": "darwin-arm64",
+      "status": "measured-native",
+      "source_commit": "788edc11c16cbe062e7d5e7ad5d52349b65da527",
+      "source_inventory_digest": "sha256:218779d94c8686b4ba356e38fed545aef814c0b5c9bd96336cb067f007c10ee9",
+      "archive_sha256": "sha256:7a53f5f3c63876c16165f22c8e1c448af33f1caace9e773854d1ef9be3b78b18",
+      "binary_sha256": "sha256:0ff4109495ef8fd10e7c3da9d14a1c3921dfdc824d70acda1efe045f4a02b9ce"
+    },
+    {
       "target": "linux-x64",
       "status": "measured-native",
-      "source_commit": "b76dbfc23d8f72e5a727eabea51653de2d697020",
-      "source_inventory_digest": "sha256:81820891a6580b2ef2395259ef690e4721db0e8acbf8ef6fb17b374790e4aa2a",
-      "archive_sha256": "sha256:cee357cf80fe48068fa8c16dc59590ac1299fb0f992eb38f22e0be769c0631b9",
-      "binary_sha256": "sha256:7899d04f954fc83757866c35710bdbce7604f8c52a8fbc51a599563be65819ca"
+      "source_commit": "788edc11c16cbe062e7d5e7ad5d52349b65da527",
+      "source_inventory_digest": "sha256:218779d94c8686b4ba356e38fed545aef814c0b5c9bd96336cb067f007c10ee9",
+      "archive_sha256": "sha256:ca7a34d437d9c4e7d76fada63b36216ff807ad7800e6d34cdfd0524b61563ba0",
+      "binary_sha256": "sha256:be8dfeb8672f34d4fb0ff833aa7c1a06fccf37a5d2e627ad638fc63caf6857b5"
     },
     {
       "target": "windows-x64",
       "status": "measured-native",
-      "source_commit": "b76dbfc23d8f72e5a727eabea51653de2d697020",
-      "source_inventory_digest": "sha256:81820891a6580b2ef2395259ef690e4721db0e8acbf8ef6fb17b374790e4aa2a",
-      "archive_sha256": "sha256:d36fc1c473cd9de6f5a7b231b1747b6158dcd9b15462d52c22c63064ba294175",
-      "binary_sha256": "sha256:48bca4b031f8c2c7fbaeb7be896a8d93a6958bb532eb7209af091482e703b0c9"
+      "source_commit": "788edc11c16cbe062e7d5e7ad5d52349b65da527",
+      "source_inventory_digest": "sha256:218779d94c8686b4ba356e38fed545aef814c0b5c9bd96336cb067f007c10ee9",
+      "archive_sha256": "sha256:f8b9acb84d5ae5152012f665a9989c960ca99b77a0960eb5bfb831020ffa78cd",
+      "binary_sha256": "sha256:41b2f63bd33dc83ebe3b750dc7bd6e6951fbeea4707fd1982681c73b226972b1"
     }
   ]
 }
