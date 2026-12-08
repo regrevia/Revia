@@ -6848,6 +6848,14 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), ()> {
 /// Replace an existing file on one filesystem without removing it first.
 /// Unix rename replaces directly; Windows needs its replacement-enabled API.
 fn replace_atomic(path: &Path, bytes: &[u8]) -> Result<(), ()> {
+    // The Win32 replacement call needs a verbatim path for long Windows paths.
+    #[cfg(target_os = "windows")]
+    let absolute_path = fs::canonicalize(path.parent().ok_or(())?)
+        .map_err(|_| ())?
+        .join(path.file_name().ok_or(())?);
+    #[cfg(target_os = "windows")]
+    let path = absolute_path.as_path();
+
     let temporary = path.with_extension(format!("{}.tmp", process::id()));
     let original_permissions = match fs::metadata(path) {
         Ok(metadata) => Some(metadata.permissions()),

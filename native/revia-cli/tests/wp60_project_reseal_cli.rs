@@ -199,6 +199,40 @@ fn an_edited_seed_can_be_resealed_and_checked_deterministically() {
     fs::remove_dir_all(root).unwrap();
 }
 
+#[cfg(windows)]
+#[test]
+fn an_edited_seed_can_be_resealed_at_a_long_windows_path() {
+    use std::io::Write;
+
+    let root = root("long-path");
+    let project = root.join("a".repeat(130)).join("b".repeat(130));
+    let path = project.to_str().unwrap();
+    assert!(project.join("project.json").as_os_str().len() > 260);
+    init(&project);
+    let initial = run(&["project-check", path]);
+    assert!(initial.status.success(), "{initial:?}");
+
+    fs::OpenOptions::new()
+        .append(true)
+        .open(project.join("modules/main.re"))
+        .unwrap()
+        .write_all(b"// authored change\n")
+        .unwrap();
+    let drift = run(&["project-check", path]);
+    assert_eq!(drift.status.code(), Some(65));
+    assert!(
+        String::from_utf8_lossy(&drift.stdout).contains("project-module-source-digest-mismatch")
+    );
+
+    let resealed = run(&["project-reseal", path]);
+    assert!(resealed.status.success(), "{resealed:?}");
+    let checked = run(&["project-check", path]);
+    assert!(checked.status.success(), "{checked:?}");
+    assert_eq!(resealed.stdout, checked.stdout);
+    assert_ne!(initial.stdout, checked.stdout);
+    fs::remove_dir_all(root).unwrap();
+}
+
 #[test]
 fn reseal_receipt_discloses_authoring_writes_and_a_changed_program_result() {
     let root = root("receipt");
