@@ -275,6 +275,7 @@
     "projects/README.md",
     "scripts/build-source-import-manifest.js",
     "scripts/doc-claim-probe.sh",
+    "scripts/package-native-release.sh",
     "scripts/portable-conformance-evidence-store.js",
     "scripts/record-release-build-inputs.js",
     "scripts/release-contract-smoke.mjs",

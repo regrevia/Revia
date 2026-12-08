@@ -63,6 +63,7 @@ const EXPLICIT_PATHS = [
   'scripts/run-native-runtime-abi.js',
   'scripts/run-portable-conformance-matrix.js',
   'scripts/portable-conformance-evidence-store.js',
+  'scripts/package-native-release.sh',
   'scripts/record-release-build-inputs.js',
   'scripts/render-homebrew-formula.js',
   'scripts/run-portable-execution-hard-gate.js',

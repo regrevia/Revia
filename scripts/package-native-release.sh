@@ -48,10 +48,19 @@ esac
   printf '%s\n' 'this measured package path requires native/target/release/revia' >&2
   exit 64
 }
-[ -f "$BINARY" ] && [ -x "$BINARY" ] || {
-  printf '%s\n' 'native release executable is missing; use --build after installing the pinned toolchain' >&2
-  exit 66
-}
+if [ "$BUILD" -eq 1 ]; then
+  # A clean checkout has no native executable yet. Build can create one, but
+  # never substitutes a non-executable object at the measured output path.
+  if [ -e "$BINARY" ] && { [ ! -f "$BINARY" ] || [ ! -x "$BINARY" ]; }; then
+    printf '%s\n' 'native release executable is missing; use --build after installing the pinned toolchain' >&2
+    exit 66
+  fi
+else
+  [ -f "$BINARY" ] && [ -x "$BINARY" ] || {
+    printf '%s\n' 'native release executable is missing; use --build after installing the pinned toolchain' >&2
+    exit 66
+  }
+fi
 case "$(uname -s):$(uname -m)" in
   Darwin:arm64) PLATFORM=darwin-arm64 ;;
   *)

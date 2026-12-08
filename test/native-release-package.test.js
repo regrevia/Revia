@@ -89,3 +89,42 @@ test('a local macOS package verifies, installs, archives, and runs without a che
   assert.deepEqual(stdout, evidence)
   assert.equal(result.stdout.includes(temporary), false)
 })
+
+test('--build creates a missing release binary in a clean checkout before packaging', {
+  skip: process.platform !== 'darwin' || process.arch !== 'arm64'
+    ? 'requires macOS arm64, the native toolchain, and git worktree support'
+    : false,
+  timeout: 120_000,
+}, async (context) => {
+  const temporary = await mkdtemp(join(tmpdir(), 'revia-native-first-build-'))
+  const checkout = join(temporary, 'checkout')
+  const added = spawnSync('git', ['worktree', 'add', '--detach', checkout, 'HEAD'], {
+    encoding: 'utf8', cwd: ROOT, timeout: 30_000,
+  })
+  assert.equal(added.status, 0, added.stderr)
+  context.after(async () => {
+    const removed = spawnSync('git', ['worktree', 'remove', '--force', checkout], {
+      encoding: 'utf8', cwd: ROOT, timeout: 30_000,
+    })
+    assert.equal(removed.status, 0, removed.stderr)
+    await rm(temporary, { recursive: true, force: true })
+  })
+  const script = join(checkout, 'scripts/package-native-release.sh')
+  const result = spawnSync(script, [
+    '--build', '--output', join(temporary, 'candidate'),
+  ], {
+    cwd: checkout, encoding: 'utf8', timeout: 120_000,
+    env: {
+      ...process.env,
+      HOME: temporary,
+      XDG_CACHE_HOME: join(temporary, 'cache'),
+    },
+  })
+  assert.equal(result.status, 0, result.stderr)
+  const evidence = JSON.parse(await readFile(join(temporary, 'candidate', 'evidence.json'), 'utf8'))
+  assert.equal(evidence.source_tree_state, 'clean')
+  assert.equal(evidence.package_verified, true)
+  assert.equal(evidence.install_verified, true)
+  assert.equal(evidence.launcher_verified, true)
+  assert.equal(evidence.program_stdout, 'Hello, World!\n')
+})
