@@ -14,6 +14,7 @@ import {
   finishBuildInputTransaction,
   fingerprintPath,
   readBuildInputRecord,
+  readPendingBuildInputTransaction,
 } from '../test/native-build-input.js'
 
 // A release record is a build-transaction result, not an observation made at
@@ -83,6 +84,7 @@ function run({ root, mode }) {
   const native = join(root, 'native')
 
   if (mode === 'begin' || mode === 'rebuild') {
+    const replacedPending = mode === 'rebuild' && existsSync(buildTransactionPath(binary))
     if (mode === 'rebuild') {
       // An explicit rebuild says the compiler will recreate the output. The
       // detached file is gone before begin, so identical compiler bytes are a
@@ -95,7 +97,9 @@ function run({ root, mode }) {
     const existed = existsSync(buildTransactionPath(binary))
     const transaction = beginBuildInputTransaction(binary, native)
     process.stdout.write(
-      `revia build: ${existed ? 'transaction-unchanged' : 'transaction-created'} `
+      `revia build: ${replacedPending
+        ? 'transaction-replaced'
+        : existed ? 'transaction-unchanged' : 'transaction-created'} `
         + `${buildTransactionPath(binary)} ${transaction.input_digest}\n`,
     )
     return
@@ -116,6 +120,17 @@ function run({ root, mode }) {
   const record = readBuildInputRecord(binary)
   if (mode === 'check') {
     if (record === null) {
+      const pending = readPendingBuildInputTransaction(binary)
+      if (pending !== null) {
+        process.stderr.write(
+          `record-release-build-inputs: build-transaction-pending at ${pending.path}; `
+            + 'finish the pending builder then finalize without --check, '
+            + 'use --rebuild to replace its snapshot, or --cancel to discard it; '
+            + `snapshot ${pending.input_digest}\n`,
+        )
+        process.exitCode = EXIT_INPUT_UNREADABLE
+        return
+      }
       process.stderr.write(
         `record-release-build-inputs: no record at ${fingerprintPath(binary)}; `
           + 'run --begin before the build, then run without --check afterward\n',

@@ -67,8 +67,11 @@ x64, and Windows x64 evidence. `darwin-x64`, `linux-arm64`, and `windows-arm64`
 remain pending; no additional target is implied by launcher source support.
 The tag points to `4b869385ee6677ced2de5e8db1436e64d525558b`; its candidate
 records bind the native artifacts to source revision
-`96ca3671ca9eea0e93cd11dc79ff16376a2eacaa`, whose hosted source and native
+`96ca3671ca9eea0d93cd11dc79ff16376a2eacaa`, whose hosted source and native
 validations passed in runs `47993246097`, `47993245914`, and `47993246027`.
+The code-validation snapshot for the released native artifacts is
+public main commit `96ca3671ca9eea0d93cd11dc79ff16376a2eacaa`. That evidence
+does not extend to later commits merely because they describe it.
 
 The [candidate gate](https://github.com/regrevia/Revia/actions/runs/48018203812)
 verified provenance and re-downloaded the actual draft macOS arm64, Linux x64,
@@ -98,7 +101,9 @@ does not govern the current MPL-2.0 artifacts.
 记录 macOS arm64、Linux x64 与 Windows x64 的原生证据；`darwin-x64`、`linux-arm64`
 与 `windows-arm64` 保持 pending，不能以 launcher 支持的平台名称推导真实产物就绪。
 tag 指向 `4b869385`；其候选记录将实际 native 产物绑定到已通过托管源码和 native
-验证的 `96ca367`。这三条 native 构建记录不可被后来的 metadata 提交解释为重新实测。
+验证的 `96ca367`。本策略记录已发布 native 制品的代码验证快照为公开 main commit
+`96ca3671ca9eea0d93cd11dc79ff16376a2eacaa`。该证据不因后续提交描述了它而外推；
+这三条 native 构建记录不可被后来的 metadata 提交解释为重新实测。
 
 发行门禁验证了 provenance，并在发布前实际下载、校验和执行上述三个 native
 归档，随后以无凭据流程完成公开 Linux 下载 smoke。三个 pending 目标读取统一

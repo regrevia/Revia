@@ -209,7 +209,8 @@
             "kind": "region-exit",
             "region": "runtime"
           }
-        }
+        },
+        "ok": false
       }
     },
     {
@@ -322,7 +323,8 @@
             ],
             "closed_by": "owner"
           }
-        }
+        },
+        "ok": false
       }
     },
     {
@@ -430,7 +432,8 @@
           "owner_region": "runtime",
           "branch": "sibling",
           "effect": "borrow"
-        }
+        },
+        "ok": false
       }
     },
     {
@@ -540,7 +543,8 @@
             "branches": [],
             "closed_by": null
           }
-        }
+        },
+        "ok": false
       }
     },
     {
@@ -647,7 +651,8 @@
           "owner": "parent",
           "owner_region": "runtime",
           "branch": "sibling"
-        }
+        },
+        "ok": false
       }
     },
     {
@@ -735,7 +740,8 @@
             "sibling"
           ],
           "actual": []
-        }
+        },
+        "ok": false
       }
     },
     {

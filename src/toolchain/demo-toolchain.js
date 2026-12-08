@@ -175,6 +175,11 @@ export function checkSource(source, {
           ? schemaDefinitions
           : registry.definitions(),
         registry,
+        verifyLanguageVersion: (candidate) => checkSource(candidate, {
+          file,
+          registry,
+          uidFactory,
+        }),
       }),
     }
   }

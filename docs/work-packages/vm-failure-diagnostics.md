@@ -160,3 +160,21 @@ asset or evidence for a previously published candidate.
   or on every supported native target.
 - The four existing `--print-values` tests and the WP-355/WP-358 corpora retain
   their original assertions.
+
+## 9. Precise construction failures in the CLI (2026-12-08)
+
+The opt-in also carries a real third CLI case: an unknown declared member such
+as `demo.echo@0.1.0.say`. Declared-host construction refuses it with the actual
+code `native-host-capability-policy-not-served:demo.echo@0.1.0.say`. With
+`--failure-details`, that exact observed code appears as `failure.code` with
+`failure.kind:"check-failure"`. This is not a fabricated
+`native-host-bridge-declared-member-unknown` adapter outcome: no adapter is
+invoked in this construction-time case. The core's unknown-declared-member
+bridge outcome remains independently pinned by WP255, and the CLI case is not
+presented as proof that every adapter was called.
+
+The three CLI fixtures therefore distinguish policy denial, an unknown declared
+member refused during construction, and a reachable adapter return-shape host
+fault. `--failure-details` does not alter their old `@0.1.0` bytes or exit 65.
+The tests also assert that a normal successful execution produces byte-identical
+output, including its `receipt_digest`, with and without the opt-in.

@@ -35,6 +35,28 @@ owner close and parent borrowing, plus these stable refusals:
 | `parent-resource-closed-by-child` | A child closes a parent-owned handle | Handle/owner/region and closing `branch` |
 | `resource-handle-use-mismatch` | Declared and actual effect users differ | Handle/owner/region plus declared and actual users |
 
+`revia check` also recognizes the explicit
+`revia.resource-handle-corpus@0.1.0` wrapper. This is a canonical-graph
+inspection input, not a new source-syntax prefix or an executable `par` claim:
+
+```bash
+revia check test/fixtures/resource-handle-corpus.json
+```
+
+The command returns `re.resource-handle-check-result@0.1.0` with the number of
+checked / accepted / rejected cases and the actual refusal details. A graph
+whose expectation is `ok:true` must be accepted and exits `0`. A graph with
+`ok:false` must be refused, and exits `65` when tested alone. Every expectation
+in a checked corpus must carry an explicit boolean outcome. The mixed
+refusal corpus reports `accepted:3` and `rejected:6`, returns `ok:false`, and
+exits `65`; this identifies its six intentional invalid graphs rather than
+silently accepting them as planned test failures. An actual outcome different
+from its expectation is also a check failure, not a pass.
+`native/revia-cli/tests/wp61_handle_check_corpus_cli.rs` invokes the
+real CLI on the entire corpus and then on each individual graph, including raw
+UTF-8 output and status. Other source files retain their existing native parser
+receipts and discarded-value guidance.
+
 `test/resource-handle-contract.test.js` runs the complete graph corpus rather
 than only constructing a diagnostic string. Accepted graphs close a used or
 unused child handle in the owner branch, borrow the parent handle in a

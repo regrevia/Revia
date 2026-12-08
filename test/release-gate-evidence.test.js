@@ -18,7 +18,7 @@ const gate = read('docs/stable-release-gate.md')
 const notes = read('RELEASE_NOTES.md')
 const policy = read('docs/release-policy.md')
 
-test('the stable release gate measures its own snapshot instead of freezing one', () => {
+test('the Stable gate and published candidate retain separate evidence boundaries', () => {
   assert.doesNotMatch(gate, /ca268c4/u)
   assert.match(gate, /`docs\/release-policy\.md`/u)
   assert.match(gate, /`revia project-check`/u)
@@ -27,7 +27,9 @@ test('the stable release gate measures its own snapshot instead of freezing one'
   assert.match(gate, /does not extend to later commits/u)
   assert.match(gate, /证据只覆盖该 commit/u)
   assert.doesNotMatch(policy, /project-surface-check workflow/u)
-  assert.match(policy, /does not extend to later\s+commits/u)
+  assert.match(policy, /native artifacts to source revision\s+`96ca3671ca9eea0d93cd11dc79ff16376a2eacaa`/u)
+  assert.match(policy, /remain pending; no additional target is implied/u)
+  assert.match(policy, /does not change any Stable V1\.0 gate/u)
 })
 
 test('the gate names checks the shipped workflows actually run', () => {
@@ -45,16 +47,19 @@ test('the gate names checks the shipped workflows actually run', () => {
   assert.match(tests, /project-surface-check/u)
 })
 
-test('the release policy names one commit for the code-validation snapshot', () => {
+test('the release policy names the native-artifact provenance and tag separately', () => {
   const english = policy.match(
-    /code-validation snapshot recorded in this policy is public main commit\s+`([0-9a-f]{7,40})`/u,
+    /code-validation snapshot for the released native artifacts is\s+public main commit `([0-9a-f]{40})`/u,
   )
   const chinese = policy.match(
-    /本策略记录的代码验证快照为公开 main commit `([0-9a-f]{7,40})`/u,
+    /本策略记录已发布 native 制品的代码验证快照为公开 main commit\s+`([0-9a-f]{40})`/u,
   )
-  assert.ok(english, 'release policy must name the English snapshot commit')
-  assert.ok(chinese, 'release policy must name the Chinese snapshot commit')
+  assert.ok(english, 'release policy must name the English artifact source')
+  assert.ok(chinese, 'release policy must name the Chinese artifact source')
   assert.equal(english[1], chinese[1])
+  const exported = JSON.parse(read('runtime/rc2.2.2/export-manifest.json'))
+  assert.equal(english[1], exported.source_commit)
+  assert.match(policy, /The tag points to `4b869385ee6677ced2de5e8db1436e64d525558b`/u)
   assert.equal(gate.includes(english[1]), false)
 })
 
