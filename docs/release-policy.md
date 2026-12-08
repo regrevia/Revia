@@ -58,44 +58,59 @@ for manually published releases and does not serve as the publication trigger.
 post-publication smoke。独立的 `release-smoke.yml` 仍可用于手动发布的发行版，
 但不再被视为发布事件触发的唯一证据。
 
-## Current RC2.2.1 And Main / 当前 RC2.2.1 与 main
+## Current RC2.2.2 And Main / 当前 RC2.2.2 与 main
 
-The latest published candidate is `v1.0.0-rc.2.2.1`. Its target matrix records
-native Linux x64 and Windows x64 evidence; the other four
-desktop targets remain pending. The tag points to `35ae4ed`.
+The latest published candidate is
+[`v1.0.0-rc.2.2.2`](https://github.com/regrevia/Revia/releases/tag/v1.0.0-rc.2.2.2).
+Its `runtime/rc2.2.2/target-matrix.json` records native macOS arm64, Linux
+x64, and Windows x64 evidence. `darwin-x64`, `linux-arm64`, and `windows-arm64`
+remain pending; no additional target is implied by launcher source support.
+The tag points to `4b869385ee6677ced2de5e8db1436e64d525558b`; its candidate
+records bind the native artifacts to source revision
+`96ca3671ca9eea0e93cd11dc79ff16376a2eacaa`, whose hosted source and native
+validations passed in runs `47993246097`, `47993245914`, and `47993246027`.
 
-The code-validation snapshot recorded in this policy is public main commit
-`ca268c4`. Source validation and native Linux/Windows CI pass on that commit,
-including the `project-check` and `project-surface-check` native tests that its
-`cargo test --workspace` run executes. That evidence does not extend to later
-commits. These source checks do not change the published RC2.2.1 binaries. A
-new versioned candidate must carry the project template, rerun the release
-gate, and publish evidence bound to its own tag.
+The [candidate gate](https://github.com/regrevia/Revia/actions/runs/48018203812)
+verified provenance and re-downloaded the actual draft macOS arm64, Linux x64,
+and Windows x64 archives before native execution. It then published the
+prerelease and ran a separate no-token public-download smoke. Jobs for the
+three pending targets do not download, execute, or provide native evidence;
+they report the target's explicit `pending` state from the same target matrix.
+This release does not change any Stable V1.0 gate.
 
-The RC2.2.1 binaries are distributed under MPL-2.0, the same license as the
-source they are built from. The export manifest also includes `LICENSE-RC.md`,
-which scopes itself to `v1.0.0-rc.1` and ships as a historical notice rather
-than as the terms of these binaries. Signed tags/checksums, immutable
-releases, SBOM, and artifact attestation also remain pending for Stable V1.0.
+The no-clone first-install path was measured by installing the released
+`revia-language-1.0.0-rc.2.2.2.tgz` from its HTTPS release URL, then running the
+installed native launcher and reference checker outside the checkout. This is
+a published tarball and native archives, **not** npm-registry publication,
+suggested `npx` availability, or a named Homebrew tap. The package remains
+private-to-registry. Direct archive installation does not claim a lower glibc
+baseline. The former Linux x64 glibc 2.39 requirement is unchanged.
 
-The release-candidate workflow verifies provenance before target smoke or
-publication. It binds candidate, export manifest, build metadata, native
-evidence, source inventory digest, checksums, and downloaded archive bytes.
-The historical `v1.0.0-rc.2.2.1` tag and release assets are retained as
-published evidence and are explicitly excluded from republishing by this gate.
+Current RC2.2.2 native artifacts use MPL-2.0, matching the source's LICENSE.
+Signed tags/checksums, immutable releases, SBOM, and artifact attestation
+remain pending for Stable V1.0. The release-candidate workflow validates its
+candidate source revision, source inventory digest, build metadata, native
+evidence, and downloaded archive bytes before publication. Historical releases
+and their cumulative checksum entries remain intact; RC1's dedicated license
+does not govern the current MPL-2.0 artifacts.
 
-最新已发布候选为 `v1.0.0-rc.2.2.1`。其目标矩阵记录 Linux x64 与 Windows x64
-原生证据，其余四个桌面目标仍为 pending；该 tag 指向 `35ae4ed`。
+最新已发布候选为 `v1.0.0-rc.2.2.2`。`runtime/rc2.2.2/target-matrix.json`
+记录 macOS arm64、Linux x64 与 Windows x64 的原生证据；`darwin-x64`、`linux-arm64`
+与 `windows-arm64` 保持 pending，不能以 launcher 支持的平台名称推导真实产物就绪。
+tag 指向 `4b869385`；其候选记录将实际 native 产物绑定到已通过托管源码和 native
+验证的 `96ca367`。这三条 native 构建记录不可被后来的 metadata 提交解释为重新实测。
 
-本策略记录的代码验证快照为公开 main commit `ca268c4`。该 commit 上的 source
-validation 与 Linux/Windows native CI 通过，其中包含该 commit 的
-`cargo test --workspace` 所执行的 `project-check` 与 `project-surface-check` native
-测试；该证据不延伸到之后的提交。这些源码检查不会改变已发布的 RC2.2.1 二进制。
-新版本候选必须带上项目模板、重新运行发行门禁，并将证据绑定到新 tag。
+发行门禁验证了 provenance，并在发布前实际下载、校验和执行上述三个 native
+归档，随后以无凭据流程完成公开 Linux 下载 smoke。三个 pending 目标读取统一
+target matrix 并报告跳过，不下载、不执行、不产生 native 证据；任何 measured
+目标的失败仍然阻断发布。RC2.2.2 不改变 Stable V1.0 的任何门禁。
 
-RC2.2.1 二进制按 MPL-2.0 分发，与其构建所用源码同一许可；导出 manifest 同时包含
-`LICENSE-RC.md`，其自述仅适用于 `v1.0.0-rc.1`，属历史声明，不构成这些二进制的条款。
-Stable V1.0 的签名 tag/checksum、immutable release、SBOM 和 artifact attestation 也仍为 pending。
+首次安装的公开 URL tarball、安装后的 native launcher 与 reference checker
+已在 checkout 外实测。此处交付的是公开发行 tarball 与 native 归档，不代表
+npm registry 已公开发布、存在可用的 `npx` 入口或命名 Homebrew tap。
+Linux x64 原有 glibc 2.39 基线仍未降低。当前制品使用 MPL-2.0，Stable 的签名校验、
+immutable release、SBOM 和 artifact attestation 继续 pending。历史发行与累计
+checksum 行保留；RC1 专用许可不适用于当前 MPL-2.0 制品。
 
 ## V1 RC1 Gate / V1 RC1 门禁
 
