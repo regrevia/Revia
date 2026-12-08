@@ -14,8 +14,9 @@ jobs:
   provenance:
     name: Verify draft release provenance
     runs-on: ubuntu-24.04
+    # `gh release download` needs write-scoped viewer permission to see drafts.
     permissions:
-      contents: read
+      contents: write
     steps:
       - name: Reject historical or malformed tag
         env:
@@ -74,8 +75,10 @@ jobs:
             target: windows-arm64
           - runner: windows-2025
             target: windows-x64
+    # Draft downloads need write-scoped viewer permission; the downloaded
+    # execution below deliberately runs without repository credentials.
     permissions:
-      contents: read
+      contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -169,7 +172,7 @@ jobs:
     runs-on: [self-hosted, Windows, X64, regrevia-win]
     timeout-minutes: 15
     permissions:
-      contents: read
+      contents: write
     steps:
       - name: Checkout exact candidate tag
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

@@ -110,6 +110,19 @@ test('each native lane establishes a build record before verifying or measuring 
   assert.ok(record < manifest && manifest < native.indexOf('cargo test --workspace'));
 });
 
+test('draft download jobs have viewer access while public execution stays unauthenticated', () => {
+  const jobs = ['provenance', 'smoke', 'windows-x64-native', 'publish', 'post-publish-smoke']
+  for (const [index, name] of jobs.slice(0, 3).entries()) {
+    const start = GATE.indexOf(`  ${name}:`);
+    const next = GATE.indexOf(`\n  ${jobs[index + 1]}:`, start + 1);
+    const body = GATE.slice(start, next);
+    assert.match(body, /permissions:\n\s+contents: write/u, name);
+  }
+  assert.match(GATE, /  post-publish-smoke:[\s\S]*?permissions: \{\}/u);
+  assert.ok(GATE.includes("unset GH_TOKEN GITHUB_TOKEN"));
+  assert.ok(GATE.includes("Remove-Item Env:GH_TOKEN"));
+});
+
 test('the gate delegates its binary assertions to the shared release contract', () => {
   const invocations = GATE.match(/node (?:scripts|contract)\/release-contract-smoke\.mjs/g) ?? [];
   assert.ok(
