@@ -155,14 +155,46 @@ jobs:
       - name: Verify native build inputs after candidate build
         run: node ../scripts/record-release-build-inputs.js --root .. --check
         working-directory: native
-      # This is a CI candidate, not a GitHub release or a change to the current
-      # published compatibility matrix. It makes the macOS path measurable on
-      # every change; publishing a versioned asset remains a separate release.
-      - uses: actions/upload-artifact@65462800fd760344b1a7b4382951275a0abb4808 # v4
+      # This is a CI candidate, not a GitHub release. A version bump must never
+      # silently replace its archive with only a successful execution receipt.
+      - name: Bind candidate version
+        id: version
+        run: printf 'number=%s\n' "$(cat VERSION)" >> "$GITHUB_OUTPUT"
+      - name: Assert the exact candidate archive exists
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "$RUNNER_TEMP/revia-darwin-arm64/revia-$(cat VERSION)-darwin-arm64.tar.gz"
+          test -s "$RUNNER_TEMP/revia-darwin-arm64/checksums.txt"
+          test -s "$RUNNER_TEMP/revia-darwin-arm64/evidence.json"
+      - name: Upload the measured macOS candidate archive
+        uses: actions/upload-artifact@65462800fd760344b1a7b4382951275a0abb4808 # v4
+        id: candidate-artifact
         with:
           name: revia-darwin-arm64-local-candidate
           if-no-files-found: error
           path: |
-            ${{ runner.temp }}/revia-darwin-arm64/revia-1.0.0-rc.2.2.1-darwin-arm64.tar.gz
+            ${{ runner.temp }}/revia-darwin-arm64/revia-${{ steps.version.outputs.number }}-darwin-arm64.tar.gz
             ${{ runner.temp }}/revia-darwin-arm64/checksums.txt
             ${{ runner.temp }}/revia-darwin-arm64/evidence.json
+      - name: Download and execute the uploaded macOS candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "${{ github.run_id }}" \
+            --name revia-darwin-arm64-local-candidate --dir "$RUNNER_TEMP/downloaded"
+          version=$(cat VERSION)
+          archive="$RUNNER_TEMP/downloaded/revia-${version}-darwin-arm64.tar.gz"
+          test -s "$archive"
+          grep -Fqx "$(shasum -a 256 "$archive" | awk '{print $1}')  revia-${version}-darwin-arm64.tar.gz" \
+            "$RUNNER_TEMP/downloaded/checksums.txt"
+          mkdir "$RUNNER_TEMP/downloaded/unpack"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/downloaded/unpack"
+          expected_binary=$(awk -v name="revia-${version}-darwin-arm64" '$2 == name {print $1}' "$RUNNER_TEMP/downloaded/checksums.txt")
+          test "$(shasum -a 256 "$RUNNER_TEMP/downloaded/unpack/revia" | awk '{print $1}')" = "$expected_binary"
+          cp examples/hello.re "$RUNNER_TEMP/downloaded/unpack/hello.re"
+          chmod 755 "$RUNNER_TEMP/downloaded/unpack/revia"
+          "$RUNNER_TEMP/downloaded/unpack/revia" execute "$RUNNER_TEMP/downloaded/unpack/hello.re" \
+            "sha256:$(printf '0%.0s' {1..64})"

@@ -80,8 +80,18 @@ test('each native lane establishes a build record before verifying or measuring 
   const macBegin = mac.indexOf('record-release-build-inputs.js --root .. --rebuild');
   const macRelease = mac.indexOf('cargo build --workspace --release');
   const macFinalized = mac.indexOf('node ../scripts/record-release-build-inputs.js --root ..\n', macRelease);
+  const macSuite = mac.indexOf('cargo test --workspace');
   assert.ok(macBegin >= 0 && macBegin < macRelease && macRelease < macFinalized, 'macOS must establish its release output first');
-  assert.ok(macFinalized < mac.indexOf('cargo test --workspace'), 'WP283 needs the release binary before workspace tests');
+  assert.ok(macFinalized < macSuite, 'WP283 needs the release binary before workspace tests');
+  assert.ok(mac.includes('id: candidate-artifact'));
+  assert.ok(mac.includes('steps.version.outputs.number'));
+  assert.ok(!mac.includes('revia-1.0.0-'), 'candidate target artifact path must follow VERSION');
+  const upload = mac.indexOf('id: candidate-artifact');
+  const download = mac.indexOf('gh run download "${{ github.run_id }}"', upload);
+  assert.ok(download > upload, 'the CI artifact itself must be downloaded');
+  assert.ok(mac.slice(download).includes('revia-${version}-darwin-arm64.tar.gz'));
+  assert.ok(mac.slice(download).includes('tar -xzf "$archive"'));
+  assert.ok(mac.slice(download).includes('unpack/revia" execute'));
   const node= VALIDATE.slice(VALIDATE.indexOf('  node:'), VALIDATE.indexOf('  native:'));
   assert.ok(
     node.indexOf('record-release-build-inputs.js --root .. --rebuild')
