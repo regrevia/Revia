@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { spawnSync } from 'node:child_process'
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 
@@ -46,6 +47,7 @@ import {
 } from '../toolchain/demo-toolchain.js'
 import { packageManifestDigest } from '../toolchain/module-contract.js'
 import { lowerModuleSurface } from '../toolchain/module-surface.js'
+import { renderProjectDiagram } from '../toolchain/project-diagram.js'
 import { loadProjectDirectory } from '../toolchain/project-loader.js'
 import { translateProject } from '../toolchain/project-translator.js'
 import { executeProjectRun } from '../toolchain/project-runner.js'
@@ -72,6 +74,7 @@ const CLI_USAGE = [
   '       re patch --patch <patch.json> <file.re>',
   '       re profile <file.re>',
   '       re project-check --format json <project-dir>',
+  '       re project-diagram [--view auto|states|modules] [--agent <name>] [--format dot|svg] <project-dir>',
   '       re project-run --fixture <fixture.json> <project-dir>',
   '       re project-projection --routes <routes.json> --out <dir> <project-dir>',
   '       re project-react --contract <projection.json> --out <dir>',
@@ -99,6 +102,7 @@ async function main(arguments_) {
   }
   const {
     command,
+    agentName,
     changedSince,
     cursor,
     factId,
@@ -117,6 +121,7 @@ async function main(arguments_) {
     routesFile,
     runtimeReceipt,
     authorityPinFile,
+    view,
     write,
     explain,
     repairs,
@@ -127,6 +132,20 @@ async function main(arguments_) {
     const result = await loadProjectDirectory(file)
     process.stdout.write(serializeProjectCheckResult({ result }))
     process.exitCode = result.ok ? 0 : EXIT_CHECK_FAILURE
+    return
+  }
+
+  if (command === 'project-diagram') {
+    const loaded = await loadProjectDirectory(file)
+    const result = loaded.ok ? renderProjectDiagram(loaded.value, { agentName, view }) : loaded
+    if (!result.ok) {
+      writeDiagnostics(result.diagnostics.map((diagnostic) => ({ file, ...diagnostic })))
+      process.exitCode = EXIT_CHECK_FAILURE
+    } else if (format === 'svg') {
+      writeGraphvizSvg(result.value)
+    } else {
+      process.stdout.write(result.value)
+    }
     return
   }
 
@@ -764,7 +783,7 @@ async function main(arguments_) {
 
 function parseArguments(arguments_) {
   const [command, ...rest] = arguments_
-  if (!['audit', 'build', 'check', 'definition', 'definition-resolve', 'manifest', 'module-surface', 'patch', 'profile', 'project-check', 'project-projection', 'project-react', 'project-run', 'project-translate', 'review-index', 'run', 'translate', 'view'].includes(command)) return { ok: false }
+  if (!['audit', 'build', 'check', 'definition', 'definition-resolve', 'manifest', 'module-surface', 'patch', 'profile', 'project-check', 'project-diagram', 'project-projection', 'project-react', 'project-run', 'project-translate', 'review-index', 'run', 'translate', 'view'].includes(command)) return { ok: false }
 
   if (command === 'definition-resolve') {
     if (rest[0] !== '--digest' || rest.length !== 3) return { ok: false }
@@ -804,6 +823,24 @@ function parseArguments(arguments_) {
       programArguments: [],
       write: false,
     }
+  }
+
+  if (command === 'project-diagram') {
+    let agentName
+    let format = 'dot'
+    let view = 'auto'
+    while (rest[0]?.startsWith('--')) {
+      const option = rest.shift()
+      const value = rest.shift()
+      if (!value || value.startsWith('--')) return { ok: false }
+      if (option === '--view' && ['auto', 'states', 'modules'].includes(value)) view = value
+      else if (option === '--agent') agentName = value
+      else if (option === '--format' && ['dot', 'svg'].includes(value)) format = value
+      else return { ok: false }
+    }
+    const [file, ...extra] = rest
+    if (!file || extra.length > 0 || (view === 'modules' && agentName !== undefined)) return { ok: false }
+    return { agentName, command, file, format, ok: true, view }
   }
 
   if (command === 'project-translate') {
@@ -1159,6 +1196,27 @@ async function writeBuildArtifact(outDir, files) {
     await rm(temporary, { force: true, recursive: true })
     throw error
   }
+}
+
+function writeGraphvizSvg(dot) {
+  const rendered = spawnSync('dot', ['-Tsvg'], {
+    input: dot,
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+    windowsHide: true,
+  })
+  if (rendered.error?.code === 'ENOENT') {
+    process.stderr.write('project-diagram-graphviz-not-found: Put Graphviz dot on PATH or use --format dot.\n')
+    process.exitCode = EXIT_HOST_FAULT
+    return
+  }
+  if (rendered.error || rendered.status !== 0) {
+    const detail = rendered.stderr?.trim() || rendered.error?.code || rendered.signal || rendered.status
+    process.stderr.write(`project-diagram-graphviz-failed: ${detail}\n`)
+    process.exitCode = EXIT_HOST_FAULT
+    return
+  }
+  process.stdout.write(rendered.stdout)
 }
 
 function writeDiagnostics(diagnostics) {

@@ -90,3 +90,33 @@ npm run --silent re -- project-translate --locale zh-CN --format svg examples/ag
 The generated files are review projections, not audit authority. Use the
 machine-readable manifest, audit output, and revision-bound evidence when
 making security or release decisions.
+
+## Project diagrams / 项目关系图
+
+`project-diagram` draws relationships from the checked project graph. The
+default view shows state transitions when the project declares one Agent, or
+module dependencies otherwise. Use `--view modules` for dependencies in any
+project. In a project with several Agents, select a state diagram with
+`--agent <name>`.
+
+`project-diagram` 从已校验的项目图提取关系。项目只有一个 Agent 时默认画状态图，
+其他情况下默认画模块依赖图。`--view modules` 可显式查看模块依赖，多 Agent 项目可用
+`--agent <name>` 选择一个 Agent 的状态图。
+
+```bash
+npm run --silent re -- project-diagram examples/agent-expense-review > expense-states.dot
+npm run --silent re -- project-diagram --view modules --format svg examples/agent-expense-review > expense-modules.svg
+npm run --silent re -- project-diagram --format svg projects/_template > starter-modules.svg
+```
+
+DOT is the default format and needs only Node.js. SVG requires Graphviz `dot`
+on `PATH`. A state arrow shows the declared event and keeps its direction
+through retries and loops. A dependency arrow points from the importing
+module to its dependency. Hover over a node or edge in SVG to inspect its
+source reference. DOT is deterministic for the same checked graph and options.
+SVG layout also depends on the Graphviz version and fonts.
+
+默认的 DOT 格式只需要 Node.js。导出 SVG 时，`PATH` 中需有 Graphviz 的 `dot` 命令。
+状态图的箭头标注事件，保留重试与循环的方向。依赖图的箭头由导入模块指向依赖模块。
+在 SVG 上悬停可查看节点或连线的来源。同一已校验项目图与选项生成相同的 DOT，SVG 的布局
+还取决于 Graphviz 版本和字体。
