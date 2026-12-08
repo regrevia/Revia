@@ -3,10 +3,10 @@
   "version": "1.0.0-rc.2.2.2",
   "target": "linux-x64",
   "status": "measured-native",
-  "source_commit": "f672f1eace980cde303b21aa75ca069677a72c3b",
-  "source_inventory_digest": "sha256:43d5714dd253653db074168a47157bb303f8fcbce682c1a479eed1f411d234db",
+  "source_commit": "96ca3671ca9eea0d93cd11dc79ff16376a2eacaa",
+  "source_inventory_digest": "sha256:20458c2146995e4f84b3db35e7b7ccbcfeeca5a287e240aeb34575799716ef53",
   "binary_sha256": "be8dfeb8672f34d4fb0ff833aa7c1a06fccf37a5d2e627ad638fc63caf6857b5",
   "archive_sha256": "ca7a34d437d9c4e7d76fada63b36216ff807ad7800e6d34cdfd0524b61563ba0",
   "scope": "native Linux build, workspace tests, server conformance, CLI execution, and fresh-process artifact checks",
-  "native_workflow": 47986576195
+  "native_workflow": 47993245914
 }

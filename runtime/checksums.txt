@@ -1,5 +1,5 @@
 fcc820a80fd893eff1500a5c36210affa056623c8a566a0cdd9f8c2a664cb556  revia-1.0.0-rc.1-darwin-arm64.tar.gz
-227938631b2efc1c1d95f50dce8f5627a33531bd053e2df64faf932fcd0e1125  revia-1.0.0-rc.2.2.2-darwin-arm64.tar.gz
+e5cabffb0d6fa0376103632d3e0bd91efb71ce18ea636941aaffa0958af11d5b  revia-1.0.0-rc.2.2.2-darwin-arm64.tar.gz
 8680c8df50bec5cd0a6c0e2f421d0ea78e4fd4808cbf437f8c185906bde9eb4d  revia-1.0.0-rc.1-darwin-arm64
 8619a600d70ff62792aa8b4ba3c1dbf84cbcfa4eff378349b21e50a7a31e7521  revia-1.0.0-rc.2.2.2-darwin-arm64
 cee357cf80fe48068fa8c16dc59590ac1299fb0f992eb38f22e0be769c0631b9  revia-1.0.0-rc.2.2.1-linux-x64.tar.gz
@@ -7,8 +7,8 @@ ca7a34d437d9c4e7d76fada63b36216ff807ad7800e6d34cdfd0524b61563ba0  revia-1.0.0-rc
 7899d04f954fc83757866c35710bdbce7604f8c52a8fbc51a599563be65819ca  revia-1.0.0-rc.2.2.1-linux-x64
 be8dfeb8672f34d4fb0ff833aa7c1a06fccf37a5d2e627ad638fc63caf6857b5  revia-1.0.0-rc.2.2.2-linux-x64
 d36fc1c473cd9de6f5a7b231b1747b6158dcd9b15462d52c22c63064ba294175  revia-1.0.0-rc.2.2.1-windows-x64.zip
-354a08e118f0ea4fd607251a327f0bbc36209c2484bf4785f4ace6d00b4206ee  revia-1.0.0-rc.2.2.2-windows-x64.zip
+05742bf84ebdaa3b3d7e1b28dbf508460e4b4e9efb46cbf2bf802865f4f66f88  revia-1.0.0-rc.2.2.2-windows-x64.zip
 48bca4b031f8c2c7fbaeb7be896a8d93a6958bb532eb7209af091482e703b0c9  revia-1.0.0-rc.2.2.1-windows-x64
-480c5dabbba5580837d8592ee666d68a5360436f084625600c03ffdcce7a02fd  revia-1.0.0-rc.2.2.2-windows-x64
-11774d8b6644efe9fd496afba09ea88ee3fe62faf0629af151dd8b4909eae219  revia-language-1.0.0-rc.2.2.2.tgz
-0d1cc0dbf954deb61ee0e1db6efba5732b9a942ef2fcf0c1d13e64a4e63cb272  revia.rb
+cad84fe329be1822ab83c1cb2a16036744c3fcf8602c9d6bb81c7ff85c8647ed  revia-1.0.0-rc.2.2.2-windows-x64
+b92f4eae4edc27e5fe65ddc1e9c43c784a57d335ec07799ae4a8fa1df07a8be6  revia-language-1.0.0-rc.2.2.2.tgz
+a6673f6b613472c4583b74d98521b714765fe1f5c50ade2f55fafea2729dce18  revia.rb

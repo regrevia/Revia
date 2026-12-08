@@ -3,8 +3,8 @@
   "version": "1.0.0-rc.2.2.2",
   "tag": "v1.0.0-rc.2.2.2",
   "status": "measured-native",
-  "source_commit": "f672f1eace980cde303b21aa75ca069677a72c3b",
-  "source_inventory_digest": "sha256:43d5714dd253653db074168a47157bb303f8fcbce682c1a479eed1f411d234db",
+  "source_commit": "96ca3671ca9eea0d93cd11dc79ff16376a2eacaa",
+  "source_inventory_digest": "sha256:20458c2146995e4f84b3db35e7b7ccbcfeeca5a287e240aeb34575799716ef53",
   "license_sha256": "sha256:66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
   "targets": [
     "darwin-arm64",
@@ -24,13 +24,13 @@
     },
     {
       "path": "checksums.txt",
-      "sha256": "sha256:83b3840f7ce1eae866433f008365a8deec1ac6614f7e90e36ad7c9f5c1b17ca2",
+      "sha256": "sha256:27971aa0d8d98b1e8819242c882365d007c7d55fa9fec40e22790c265a0c432d",
       "size": 1387
     },
     {
       "path": "revia-1.0.0-rc.2.2.2-darwin-arm64.tar.gz",
-      "sha256": "sha256:227938631b2efc1c1d95f50dce8f5627a33531bd053e2df64faf932fcd0e1125",
-      "size": 1673099
+      "sha256": "sha256:e5cabffb0d6fa0376103632d3e0bd91efb71ce18ea636941aaffa0958af11d5b",
+      "size": 1673095
     },
     {
       "path": "revia-1.0.0-rc.2.2.2-linux-x64.tar.gz",
@@ -39,17 +39,17 @@
     },
     {
       "path": "revia-1.0.0-rc.2.2.2-windows-x64.zip",
-      "sha256": "sha256:354a08e118f0ea4fd607251a327f0bbc36209c2484bf4785f4ace6d00b4206ee",
-      "size": 1674893
+      "sha256": "sha256:05742bf84ebdaa3b3d7e1b28dbf508460e4b4e9efb46cbf2bf802865f4f66f88",
+      "size": 1674894
     },
     {
       "path": "revia-language-1.0.0-rc.2.2.2.tgz",
-      "sha256": "sha256:11774d8b6644efe9fd496afba09ea88ee3fe62faf0629af151dd8b4909eae219",
+      "sha256": "sha256:b92f4eae4edc27e5fe65ddc1e9c43c784a57d335ec07799ae4a8fa1df07a8be6",
       "size": 805960
     },
     {
       "path": "revia.rb",
-      "sha256": "sha256:0d1cc0dbf954deb61ee0e1db6efba5732b9a942ef2fcf0c1d13e64a4e63cb272",
+      "sha256": "sha256:a6673f6b613472c4583b74d98521b714765fe1f5c50ade2f55fafea2729dce18",
       "size": 1250
     }
   ]

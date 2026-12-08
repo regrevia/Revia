@@ -3,10 +3,10 @@
   "version": "1.0.0-rc.2.2.2",
   "target": "windows-x64",
   "status": "measured-native",
-  "source_commit": "f672f1eace980cde303b21aa75ca069677a72c3b",
-  "source_inventory_digest": "sha256:43d5714dd253653db074168a47157bb303f8fcbce682c1a479eed1f411d234db",
-  "binary_sha256": "480c5dabbba5580837d8592ee666d68a5360436f084625600c03ffdcce7a02fd",
-  "archive_sha256": "354a08e118f0ea4fd607251a327f0bbc36209c2484bf4785f4ace6d00b4206ee",
+  "source_commit": "96ca3671ca9eea0d93cd11dc79ff16376a2eacaa",
+  "source_inventory_digest": "sha256:20458c2146995e4f84b3db35e7b7ccbcfeeca5a287e240aeb34575799716ef53",
+  "binary_sha256": "cad84fe329be1822ab83c1cb2a16036744c3fcf8602c9d6bb81c7ff85c8647ed",
+  "archive_sha256": "05742bf84ebdaa3b3d7e1b28dbf508460e4b4e9efb46cbf2bf802865f4f66f88",
   "scope": "native Windows build, workspace tests, CLI execution and execution on the bound Windows x64 runner",
-  "native_workflow": 47986576181
+  "native_workflow": 47993246027
 }
