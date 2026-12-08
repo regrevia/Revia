@@ -95,7 +95,7 @@ test('a transaction without a newly produced output cannot bind an old binary', 
     /build-output-not-produced/u,
   )
   assert.deepEqual(binaryBuildState(binary, native), {
-    state: 'stale', reason: 'build-input-unrecorded', newer: join(native, 'revia-cli/src/main.rs'),
+    state: 'stale', reason: 'build-transaction-pending',
   })
 })
 

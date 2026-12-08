@@ -157,6 +157,7 @@
     "native/revia-cli/tests/wp522_load_authority_byte_order_mark.rs",
     "native/revia-cli/tests/wp57_discarded_value_receipt.rs",
     "native/revia-cli/tests/wp60_project_reseal_cli.rs",
+    "native/revia-cli/tests/wp61_handle_check_corpus_cli.rs",
     "native/revia-cli/tests/wp61_resource_handles.rs",
     "native/revia-cli/tests/wp62_language_edition.rs",
     "native/revia-cli/tests/wp63_capability_failure_details_cli.rs",

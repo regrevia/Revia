@@ -4,7 +4,7 @@ export const SOURCE_EXPLANATION_SCHEMA = 're.source-explanation@0.1.0'
 const CATALOG = Object.freeze({
   'unsupported-language-version': {
     summary: 'The source header names an unsupported language version.',
-    details: 'Use a version registered by this toolchain. A replacement is offered only when the diagnostic identifies exactly one supported version; a list of supported editions remains a choice.',
+    details: 'Use a version registered by this toolchain. The CLI tests each supported version against the actual source and checker. Only one accepted candidate yields a machine repair; multiple accepted versions remain a choice.',
   },
   'unknown-capability-instance': {
     summary: 'The capability instance has no declaration.',
@@ -36,6 +36,7 @@ export function enrichSourceDiagnostics(source, diagnostics, {
   registry,
   definitions = [],
   repairs = false,
+  verifyLanguageVersion = null,
 } = {}) {
   return diagnostics.map((diagnostic) => {
     const enriched = { ...diagnostic }
@@ -54,7 +55,7 @@ export function enrichSourceDiagnostics(source, diagnostics, {
       return enriched
     }
 
-    const repair = uniqueRepair(source, diagnostic, registry, definitions)
+    const repair = uniqueRepair(source, diagnostic, registry, definitions, verifyLanguageVersion)
     if (repair !== null) {
       Object.assign(enriched, completeDiagnostic(source, diagnostic, repair))
       enriched.schema = SOURCE_DIAGNOSTIC_REPAIR_SCHEMA
@@ -71,7 +72,7 @@ export function enrichSourceDiagnostics(source, diagnostics, {
   })
 }
 
-function uniqueRepair(source, diagnostic, registry, definitions) {
+function uniqueRepair(source, diagnostic, registry, definitions, verifyLanguageVersion) {
   if (diagnostic.code === 'unsupported-language-version') {
     const expected = Array.isArray(diagnostic.expected)
       ? diagnostic.expected
@@ -79,7 +80,7 @@ function uniqueRepair(source, diagnostic, registry, definitions) {
     const supported = Array.isArray(diagnostic.supported)
       ? diagnostic.supported
       : expected
-    if (supported.length !== 1 || supported[0] !== '0.1') return null
+    if (supported.length === 0 || typeof verifyLanguageVersion !== 'function') return null
     if (!Number.isSafeInteger(diagnostic.byte_start)
       || !Number.isSafeInteger(diagnostic.byte_end)
       || diagnostic.byte_start < 0
@@ -89,7 +90,13 @@ function uniqueRepair(source, diagnostic, registry, definitions) {
     if (start === null || end === null || source.slice(start, end) !== diagnostic.actual) {
       return null
     }
-    return replacement(diagnostic.byte_start, diagnostic.byte_end, '0.1')
+    const accepted = [...new Set(supported)].filter((version) =>
+      typeof version === 'string' && /^\d+\.\d+$/u.test(version)
+      && verifyLanguageVersion(
+        source.slice(0, start) + version + source.slice(end),
+      ).ok === true)
+    if (accepted.length !== 1) return null
+    return replacement(diagnostic.byte_start, diagnostic.byte_end, accepted[0])
   }
   if (diagnostic.code === 'unknown-capability-instance') {
     const call = callSpan(source, diagnostic)

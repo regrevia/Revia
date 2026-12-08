@@ -342,6 +342,10 @@ function readOptionalTransaction(binaryPath) {
   }
 }
 
+export function readPendingBuildInputTransaction(binaryPath) {
+  return readOptionalTransaction(binaryPath)
+}
+
 function readBuildInputTransaction(binaryPath, sourceRoot, options) {
   const transaction = readOptionalTransaction(binaryPath)
   if (transaction === null) throw failure('build-transaction-unrecorded')
@@ -416,6 +420,9 @@ export function binaryBuildState(
   // bytes the binary was linked from while a timestamp names only an order. The
   // timestamp comparison below stays for the trees nothing recorded.
   const recorded = fingerprintImpl(binaryPath)
+  if (recorded === null && readOptionalTransaction(binaryPath) !== null) {
+    return { state: 'stale', reason: 'build-transaction-pending' }
+  }
   if (recorded !== null) {
     if (recorded.invalid === true) {
       return { state: 'stale', reason: recorded.reason ?? 'build-input-record-invalid' }

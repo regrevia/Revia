@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { utimesSync, writeFileSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -7,7 +8,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { fingerprintPath } from './native-build-input.js'
+import { binaryBuildState, buildTransactionPath, fingerprintPath } from './native-build-input.js'
 
 // The record step wrote the same line whether it repaired a stale record or
 // found the one it would have written already there, so a lane that recorded a
@@ -224,4 +225,105 @@ test('an argument this step does not know is refused with the usage code', async
   const result = run(['--write'])
   assert.equal(result.code, 64)
   assert.match(result.stderr, /unknown argument --write/u)
+})
+
+test('an interrupted real Cargo build reports pending and permits explicit recovery', async (t) => {
+  const root = await syntheticTree(t)
+  const native = join(root, 'native')
+  const source = join(native, 'revia-cli', 'src', 'main.rs')
+  const manifest = join(native, 'Cargo.toml')
+  await writeFile(manifest, [
+    '[package]', 'name = "revia-pending-fixture"', 'version = "0.0.0"',
+    'edition = "2024"', '', '[[bin]]', 'name = "revia"',
+    'path = "revia-cli/src/main.rs"', '',
+  ].join('\n'))
+  const cargo = (args) => spawnSync('cargo', args, {
+    cwd: native, encoding: 'utf8', timeout: 60_000,
+    env: { ...process.env, CARGO_TARGET_DIR: join(native, 'target') },
+  })
+  // Establish lock bytes before the watched snapshot. No online dependency or
+  // output produced by this fixture participates in the actual repository.
+  const lock = cargo(['generate-lockfile', '--offline'])
+  assert.equal(lock.status, 0, lock.stderr)
+  // The snapshot captures the exact interrupted builder input. Editing inputs
+  // after this point belongs to the distinct changed-input recovery case.
+  await writeFile(source, 'fn main() { compile_error!("interrupted fixture"); }\n')
+  assert.equal(run(['--root', root, '--begin']).code, 0)
+  assert.deepEqual(binaryBuildState(binary(root), native), {
+    state: 'stale', reason: 'build-transaction-pending',
+  })
+  const failed = cargo(['build', '--release', '--offline', '--locked'])
+  assert.notEqual(failed.status, 0, failed.stdout + failed.stderr)
+  const pending = run(['--root', root, '--check'])
+  assert.equal(pending.code, 66)
+  assert.match(pending.stderr, /build-transaction-pending/u)
+  assert.match(pending.stderr, /--rebuild to replace/u)
+  assert.match(pending.stderr, /--cancel to discard/u)
+  await assert.rejects(readFile(record(root), 'utf8'), { code: 'ENOENT' })
+  const resumed = run(['--root', root, '--begin'])
+  assert.equal(resumed.code, 0, resumed.stderr)
+  assert.match(resumed.stdout, /transaction-unchanged/u)
+
+  await writeFile(source, 'fn main() { let changed_after_interruption = true; }\n')
+  const overwritten = run(['--root', root])
+  assert.equal(overwritten.code, 66)
+  assert.match(overwritten.stderr, /build-input-changed-during-build/u)
+  const replaced = run(['--root', root, '--rebuild'])
+  assert.equal(replaced.code, 0, replaced.stderr)
+  assert.match(replaced.stdout, /transaction-replaced/u)
+  const cancelled = run(['--root', root, '--cancel'])
+  assert.equal(cancelled.code, 0, cancelled.stderr)
+  assert.match(cancelled.stdout, /transaction-cancelled/u)
+  await assert.rejects(readFile(buildTransactionPath(binary(root)), 'utf8'), { code: 'ENOENT' })
+  await assert.rejects(readFile(record(root), 'utf8'), { code: 'ENOENT' })
+  assert.deepEqual(binaryBuildState(binary(root), native), {
+    state: 'absent', reason: 'absent',
+  })
+})
+
+test('repeating begin and cancelling abandon only the pending snapshot', async (t) => {
+  const root = await syntheticTree(t)
+  assert.equal(recordBuild(root).code, 0)
+  const finalized = await readFile(record(root), 'utf8')
+  const previousBinary = await readFile(binary(root))
+  const first = run(['--root', root, '--begin'])
+  assert.equal(first.code, 0, first.stderr)
+  assert.match(first.stdout, /transaction-created/u)
+  const pendingBefore = await readFile(buildTransactionPath(binary(root)), 'utf8')
+  const second = run(['--root', root, '--begin'])
+  assert.equal(second.code, 0, second.stderr)
+  assert.match(second.stdout, /transaction-unchanged/u)
+  assert.equal(await readFile(buildTransactionPath(binary(root)), 'utf8'), pendingBefore)
+  const cancelled = run(['--root', root, '--cancel'])
+  assert.equal(cancelled.code, 0, cancelled.stderr)
+  assert.equal(await readFile(record(root), 'utf8'), finalized)
+  assert.deepEqual(await readFile(binary(root)), previousBinary)
+  await assert.rejects(readFile(buildTransactionPath(binary(root))), { code: 'ENOENT' })
+  assert.deepEqual(binaryBuildState(binary(root), join(root, 'native')), {
+    state: 'fresh', reason: 'build-input-matches',
+  })
+})
+
+test('a missing first binary remains absent when a transaction is pending', async (t) => {
+  const root = await syntheticTree(t)
+  await rm(binary(root))
+  assert.equal(run(['--root', root, '--begin']).code, 0)
+  assert.deepEqual(binaryBuildState(binary(root), join(root, 'native')), {
+    state: 'absent', reason: 'absent',
+  })
+})
+
+test('matching a replaced binary and record is content binding, not producer attestation', async (t) => {
+  const root = await syntheticTree(t)
+  assert.equal(recordBuild(root).code, 0)
+  const stored = JSON.parse(await readFile(record(root), 'utf8'))
+  const replacement = Buffer.from('self-consistent replacement producer\n')
+  stored.binary_digest = `sha256:${createHash('sha256').update(replacement).digest('hex')}`
+  await writeFile(binary(root), replacement)
+  await writeFile(record(root), `${JSON.stringify(stored)}\n`)
+  // This intentionally accepted self-consistent pair documents the limit of a
+  // byte binding: it cannot identify who produced those bytes or attest them.
+  assert.deepEqual(binaryBuildState(binary(root), join(root, 'native')), {
+    state: 'fresh', reason: 'build-input-matches',
+  })
 })

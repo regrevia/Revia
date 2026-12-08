@@ -17,6 +17,7 @@ import {
 
 const HELLO = await readFile(new URL('../examples/hello.re', import.meta.url), 'utf8')
 const ROOT = new URL('../', import.meta.url).pathname
+const BOUND = await readFile(new URL('../test/fixtures/result-binding-echo.re', import.meta.url), 'utf8')
 
 function applyRepair(source, diagnostic) {
   const { byte_start: start, byte_end: end, replacement } = diagnostic.repair
@@ -29,20 +30,14 @@ function applyRepair(source, diagnostic) {
 }
 
 for (const [name, source, expected] of [
-  ['wrong version', HELLO.replace('re 0.1 compact', 're 0.3 compact'), '0.1'],
+  ['wrong version', BOUND.replace('re 0.2 compact', 're 0.3 compact'), '0.2'],
   ['missing cap', HELLO.replace('cap @stdout: process.stdout@0.1.0\n\n', ''), null],
   ['missing schema revision', HELLO.replace('process.stdout@0.1.0', 'process.stdout@9.9.9'), 'process.stdout@0.1.0'],
 ]) {
   test(`a unique ${name} repair can be applied without parsing prose`, () => {
     const rejected = checkSource(source, { diagnosticGuidance: true })
     assert.equal(rejected.ok, false)
-    const [diagnostic] = name === 'wrong version'
-      ? enrichSourceDiagnostics(source, rejected.diagnostics.map((diagnostic) => ({
-        ...diagnostic,
-        expected: ['0.1'],
-        supported: ['0.1'],
-      })), { repairs: true })
-      : rejected.diagnostics
+    const [diagnostic] = rejected.diagnostics
     assert.equal(diagnostic.schema, SOURCE_DIAGNOSTIC_REPAIR_SCHEMA)
     assert.equal(diagnostic.repair.applicability, 'machine-applicable')
     assert.equal(diagnostic.repair.action, 'replace')
@@ -209,7 +204,7 @@ test('CLI opt-ins expose repairs and explanations without changing the default c
   const directory = await mkdtemp(join(tmpdir(), 'revia-issue64-'))
   context.after(() => rm(directory, { recursive: true, force: true }))
   const file = join(directory, 'wrong.re')
-  await writeFile(file, HELLO.replace('re 0.1 compact', 're 0.3 compact'))
+  await writeFile(file, BOUND.replace('re 0.2 compact', 're 0.3 compact'))
   const root = ROOT
   const legacy = spawnSync(process.execPath, ['src/cli/re.js', 'check', '--format', 'json', file], {
     cwd: root, encoding: 'utf8',
@@ -222,16 +217,27 @@ test('CLI opt-ins expose repairs and explanations without changing the default c
   ], { cwd: root, encoding: 'utf8' })
   assert.equal(guided.status, 65, guided.stderr)
   const diagnostic = JSON.parse(guided.stdout).diagnostics[0]
-  assert.equal(diagnostic.schema, 're.source-diagnostic@0.1.0')
-  assert.equal(diagnostic.repair.applicability, 'inspect')
+  assert.equal(diagnostic.schema, SOURCE_DIAGNOSTIC_REPAIR_SCHEMA)
+  assert.equal(diagnostic.repair.applicability, 'machine-applicable')
+  assert.equal(diagnostic.repair.replacement, '0.2')
   assert.equal(diagnostic.explanation_code, 'unsupported-language-version')
+  await writeFile(file, applyRepair(
+    BOUND.replace('re 0.2 compact', 're 0.3 compact'),
+    diagnostic,
+  ))
+  const repaired = spawnSync(process.execPath, [
+    'src/cli/re.js', 'check', '--format', 'json', file,
+  ], { cwd: root, encoding: 'utf8' })
+  assert.equal(repaired.status, 0, repaired.stderr)
+  assert.equal(JSON.parse(repaired.stdout).ok, true)
 
+  await writeFile(file, BOUND.replace('re 0.2 compact', 're 0.3 compact'))
   const onlyRepairs = spawnSync(process.execPath, [
     'src/cli/re.js', 'check', '--format', 'json', '--repairs', file,
   ], { cwd: root, encoding: 'utf8' })
   assert.equal(onlyRepairs.status, 65, onlyRepairs.stderr)
   const repairOnlyDiagnostic = JSON.parse(onlyRepairs.stdout).diagnostics[0]
-  assert.equal(repairOnlyDiagnostic.repair.applicability, 'inspect')
+  assert.equal(repairOnlyDiagnostic.repair.applicability, 'machine-applicable')
   assert.equal(repairOnlyDiagnostic.explanation_code, undefined)
 
   const binding = join(directory, 'binding.re')

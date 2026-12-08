@@ -123,6 +123,54 @@ fn a_host_shape_fault_has_a_different_kind_and_code() {
 }
 
 #[test]
+fn an_unknown_declared_member_is_distinguished_from_adapters_and_host_faults() {
+    let registry = r#"{"definitions":[{"identity":"demo.echo","members":{"say":{"params":[],"returns":"result<text.utf8, text.error>"}},"revision":"0.1.0"}],"schema":"revia.host-schema-definitions@0.1.0"}"#;
+    let source = SOURCE
+        .replace("revia.strings", "demo.echo")
+        .replace("@strings", "@echo")
+        .replace("@echo.concat(left: \"ab\", right: \"cd\")", "@echo.say()");
+    let root = fixture(registry);
+    fs::write(root.join("declared.re"), source).unwrap();
+    fs::write(
+        root.join("policy.json"),
+        POLICY
+            .replace("revia.strings", "demo.echo")
+            .replace("scalar_count", "say"),
+    )
+    .unwrap();
+    let expected = "native-host-capability-policy-not-served:demo.echo@0.1.0.say";
+
+    let legacy = execute(&root, false);
+    assert_eq!(legacy.status.code(), Some(65));
+    assert!(legacy.stdout.is_empty());
+    assert_eq!(
+        String::from_utf8(legacy.stderr).unwrap(),
+        format!(
+            "{{\"diagnostics\":[{{\"code\":\"{expected}\"}}],\"ok\":false,\"schema\":\"re.native-host-execution-result@0.1.0\"}}\n"
+        ),
+    );
+    let detailed = execute(&root, true);
+    assert_eq!(detailed.status.code(), Some(65));
+    assert!(detailed.stdout.is_empty());
+    let stderr = String::from_utf8(detailed.stderr).unwrap();
+    assert!(
+        stderr.contains("\"schema\":\"re.native-host-execution-result@0.3.0\""),
+        "{stderr}"
+    );
+    assert!(stderr.contains("\"kind\":\"check-failure\""), "{stderr}");
+    assert!(stderr.contains(expected), "{stderr}");
+    assert!(
+        !stderr.contains("native-host-bridge-capability-denied"),
+        "{stderr}"
+    );
+    assert!(
+        !stderr.contains("native-host-return-type-mismatch"),
+        "{stderr}"
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn compiled_run_has_the_same_detailed_failure_and_success_is_unchanged() {
     let root = fixture(REGISTRY);
     let binary = env!("CARGO_BIN_EXE_revia");
@@ -155,13 +203,17 @@ fn compiled_run_has_the_same_detailed_failure_and_success_is_unchanged() {
         POLICY.replace("scalar_count", "concat"),
     )
     .unwrap();
+    let mut success_outputs = Vec::new();
     for details in [false, true] {
         let succeeded = execute(&root, details);
         assert_eq!(succeeded.status.code(), Some(0));
         assert!(succeeded.stderr.is_empty());
         let output = String::from_utf8(succeeded.stdout).unwrap();
         assert!(output.contains("re.native-host-execution-result@0.1.0"));
+        assert!(output.contains("receipt_digest"));
         assert!(!output.contains("failure"));
+        success_outputs.push(output);
     }
+    assert_eq!(success_outputs[0], success_outputs[1]);
     fs::remove_dir_all(root).unwrap();
 }

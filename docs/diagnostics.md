@@ -202,7 +202,7 @@ The source CLI keeps its existing output unless explicitly asked for guidance.
 `applicability: machine-applicable` only for a unique fix. The diagnostic's
 schema becomes `re.source-diagnostic@0.2.0`; the containing
 `re.check-result@0.1.0` envelope is unchanged. The relevant members of a
-wrong-version example are:
+wrong-version example whose named payload is accepted only by `re 0.2 compact` are:
 
 ```json
 {
@@ -213,15 +213,20 @@ wrong-version example are:
     "applicability": "machine-applicable",
     "byte_start": 3,
     "byte_end": 6,
-    "replacement": "0.1"
+    "replacement": "0.2"
   }
 }
 ```
 
 The byte offsets are applied to the UTF-8 source, replacing `[byte_start,
-byte_end)` with `replacement`. The current unique cases are the language
-version, a missing schema revision on a `cap` line, and a missing `cap`
-declaration when the called member has exactly one provider in the registry.
+byte_end)` with `replacement`. For an unsupported language version, the CLI
+actually checks every advertised candidate against this same source and its
+registry. Exactly one accepted candidate yields a machine repair, such as the
+named-payload example selecting `0.2`; if both `0.1` and `0.2` accept the source,
+the repair stays `inspect`. A supported-version list alone is not treated as a
+unique repair. Other unique cases are a missing schema revision on a `cap` line
+and a missing `cap` declaration when the called member has exactly one provider
+in the registry.
 Ambiguous or unknown providers never acquire a replacement. When callers supply
 an explicit `registry`, provider lookup and candidate selection use a frozen
 snapshot of that same registry, not the built-in defaults. Each candidate is

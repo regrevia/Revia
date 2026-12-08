@@ -71,7 +71,25 @@ fingerprint, and executable digest all match the current tree. It reports
 inputs, `build-watch-set-changed` for a changed input definition,
 `build-input-unbound` for a legacy record with no exact output binding,
 `build-input-record-invalid` for malformed evidence, and
-`build-input-unrecorded` when no record exists.
+`build-input-unrecorded` when no record exists, or
+`build-transaction-pending` when a pre-build snapshot exists but a finalized
+record does not. Pending never authorizes the output. If the builder stopped
+before producing a replacement, `--check` names the pending snapshot and the
+recovery paths: finish that builder and finalize without `--check`, replace it
+with `--rebuild`, or discard it with `--cancel`. An abandoned input snapshot is
+not silently retried after edits. Repeating the same `--begin` reports
+`transaction-unchanged`; `--rebuild` reports `transaction-replaced` when it
+replaces an abandoned snapshot. If there has never been a binary, the guard
+keeps the distinct `absent / absent` response even with a pending snapshot.
+
+The three boundaries are independent: **content-bound** means the recorded
+input and exact output bytes match this source tree; **transaction-finalized**
+means the pre-build snapshot was successfully paired with a newly produced or
+explicitly rebuilt output and the pending file removed; **unsigned** means this
+mechanism does not identify or attest a producer. Replacing both the binary and
+the record with a different self-consistent pair is accepted by this byte guard,
+and its focused test explicitly expects that result: it is outside the guard's
+detection boundary rather than evidence of a trusted producer.
 
 `test/build-input-binding.test.js` reproduces both issue-70 probes and the
 matching control. `test/record-release-build-inputs.test.js` additionally

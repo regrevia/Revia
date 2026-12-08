@@ -1360,7 +1360,7 @@ fn execute(
 ) -> Result<(), i32> {
     let declared = read_declarations(registry_path)?;
     let graph = read_graph_with_declarations(source_path, &declared)?;
-    let policy = read_capability_policy(policy_path, &graph, &declared)?;
+    let policy = read_capability_policy(policy_path, &graph, &declared, failure_details)?;
     let artifact = translate_graph_with_declarations(&graph, &declared).map_err(|error| {
         print_graph_error(&error);
         65
@@ -1378,7 +1378,7 @@ fn execute(
     let (mut bridge, program_stdout) =
         system_host_bridge_with_policy(&graph, source_path, input_digest, &declared, &policy)
             .map_err(|code| {
-                print_host_executor_error(&code);
+                print_host_executor_error_with_details(&code, failure_details);
                 65
             })?;
     let execution = execute_bytecode_with_return_value_and_declarations(
@@ -7142,9 +7142,138 @@ impl HttpHandler for ProjectRunHandler {
     }
 }
 
+fn check_resource_handle_corpus(source: &str) -> Option<Result<(), i32>> {
+    let JsonValue::Object(root) = parse_json(source).ok()? else {
+        return None;
+    };
+    if !matches!(root.iter().find(|(name, _)| name == "schema"),
+        Some((_, JsonValue::String(schema))) if schema == "revia.resource-handle-corpus@0.1.0")
+    {
+        return None;
+    }
+    let mut diagnostics = Vec::new();
+    let mut accepted = 0;
+    let mut rejected = 0;
+    let mut checked = 0;
+    let Some((_, JsonValue::Array(cases))) = root.iter().find(|(name, _)| name == "cases") else {
+        return Some(Err(65));
+    };
+    for case in cases {
+        let JsonValue::Object(fields) = case else {
+            diagnostics.push(JsonValue::Object(vec![(
+                "code".to_owned(),
+                JsonValue::String("invalid-resource-handle-corpus-case".to_owned()),
+            )]));
+            continue;
+        };
+        let id = match fields.iter().find(|(name, _)| name == "id") {
+            Some((_, JsonValue::String(id))) => id.clone(),
+            _ => format!("case-{}", checked + 1),
+        };
+        checked += 1;
+        let expected_ok = match fields.iter().find(|(name, _)| name == "expected") {
+            Some((_, JsonValue::Object(expected))) => {
+                match expected.iter().find(|(name, _)| name == "ok") {
+                    Some((_, JsonValue::Bool(ok))) => *ok,
+                    _ => {
+                        diagnostics.push(JsonValue::Object(vec![
+                            ("case".to_owned(), JsonValue::String(id)),
+                            (
+                                "code".to_owned(),
+                                JsonValue::String(
+                                    "invalid-resource-handle-expected-outcome".to_owned(),
+                                ),
+                            ),
+                        ]));
+                        continue;
+                    }
+                }
+            }
+            _ => {
+                diagnostics.push(JsonValue::Object(vec![
+                    ("case".to_owned(), JsonValue::String(id)),
+                    (
+                        "code".to_owned(),
+                        JsonValue::String("invalid-resource-handle-expected-result".to_owned()),
+                    ),
+                ]));
+                continue;
+            }
+        };
+        let Some((_, input)) = fields.iter().find(|(name, _)| name == "input") else {
+            diagnostics.push(JsonValue::Object(vec![
+                ("case".to_owned(), JsonValue::String(id)),
+                (
+                    "code".to_owned(),
+                    JsonValue::String("invalid-resource-handle-input".to_owned()),
+                ),
+            ]));
+            continue;
+        };
+        match revia_core::resource_handles::validate_resource_handle_ownership(input) {
+            Ok(()) if expected_ok => accepted += 1,
+            Err(diagnostic) if !expected_ok => {
+                let mut details = diagnostic.to_json();
+                if let JsonValue::Object(fields) = &mut details {
+                    fields.push(("case".to_owned(), JsonValue::String(id)));
+                }
+                diagnostics.push(details);
+                rejected += 1;
+            }
+            actual => {
+                diagnostics.push(JsonValue::Object(vec![
+                    ("case".to_owned(), JsonValue::String(id)),
+                    (
+                        "code".to_owned(),
+                        JsonValue::String("unexpected-resource-handle-outcome".to_owned()),
+                    ),
+                    ("expected_ok".to_owned(), JsonValue::Bool(expected_ok)),
+                    (
+                        "actual".to_owned(),
+                        JsonValue::String(
+                            if actual.is_ok() {
+                                "accepted"
+                            } else {
+                                "rejected"
+                            }
+                            .to_owned(),
+                        ),
+                    ),
+                ]));
+            }
+        }
+    }
+    let ok = rejected == 0 && accepted == checked;
+    let mut result = JsonValue::Object(vec![
+        (
+            "accepted".to_owned(),
+            JsonValue::Number(accepted.to_string()),
+        ),
+        ("checked".to_owned(), JsonValue::Number(checked.to_string())),
+        ("diagnostics".to_owned(), JsonValue::Array(diagnostics)),
+        ("ok".to_owned(), JsonValue::Bool(ok)),
+        (
+            "rejected".to_owned(),
+            JsonValue::Number(rejected.to_string()),
+        ),
+        (
+            "schema".to_owned(),
+            JsonValue::String("re.resource-handle-check-result@0.1.0".to_owned()),
+        ),
+    ]);
+    if let JsonValue::Object(fields) = &mut result {
+        fields.sort_by(|(left, _), (right, _)| left.cmp(right));
+    }
+    println!("{}", canonicalize(&result));
+    Some(if ok { Ok(()) } else { Err(65) })
+}
+
 fn check(path: &str, registry_path: Option<&str>) -> Result<(), i32> {
     let declared = read_declarations(registry_path)?;
     let (source, file) = read_source(path)?;
+    if let Some(result) = check_resource_handle_corpus(&source) {
+        return result;
+    }
     if source.starts_with("re 0.1 canonical\n") || source.starts_with("re 0.2 canonical\n") {
         let graph = load_canonical_graph(&source).map_err(|error| {
             print_graph_error(&error);
@@ -9124,7 +9253,7 @@ fn run(
 ) -> Result<(), i32> {
     let declared = read_declarations(registry_path)?;
     let graph = read_graph_with_declarations(graph_path, &declared)?;
-    let policy = read_capability_policy(policy_path, &graph, &declared)?;
+    let policy = read_capability_policy(policy_path, &graph, &declared, failure_details)?;
     let artifact = read_text_input(artifact_path)?;
     let loaded = revia_core::bytecode::load_bytecode_artifact(&artifact).map_err(|error| {
         print_graph_error(&error);
@@ -9139,7 +9268,7 @@ fn run(
     let (mut bridge, program_stdout) =
         system_host_bridge_with_policy(&graph, graph_path, input_digest, &declared, &policy)
             .map_err(|code| {
-                print_host_executor_error(&code);
+                print_host_executor_error_with_details(&code, failure_details);
                 65
             })?;
     let execution = execute_bytecode_with_return_value_and_declarations(
@@ -9501,6 +9630,7 @@ fn read_capability_policy(
     policy_path: Option<&str>,
     graph: &revia_core::graph::Graph,
     declared: &[DeclaredSchema],
+    failure_details: bool,
 ) -> Result<CapabilityPolicy, i32> {
     let referenced = referenced_declared_references(graph, declared);
     match policy_path {
@@ -9512,7 +9642,7 @@ fn read_capability_policy(
         Some(policy_path) => {
             let source = read_text_input(policy_path)?;
             CapabilityPolicy::parse(&source).map_err(|code| {
-                print_host_executor_error(&code);
+                print_host_executor_error_with_details(&code, failure_details);
                 65
             })
         }
@@ -9693,6 +9823,19 @@ fn print_host_executor_failure(error: &revia_core::graph::GraphError, details: b
         return;
     }
     print_host_executor_error(&error.code);
+}
+
+fn print_host_executor_error_with_details(code: &str, details: bool) {
+    if details && code.starts_with(revia_core::declared_host::CAPABILITY_POLICY_NOT_SERVED) {
+        eprintln!(
+            "{{\"diagnostics\":[{{\"code\":{},\"failure\":{{\"code\":{},\"kind\":\"check-failure\"}}}}],\"ok\":false,\"schema\":{}}}",
+            quote(code),
+            quote(code),
+            quote(HOST_RESULT_SCHEMA_FAILURE_DETAILS),
+        );
+        return;
+    }
+    print_host_executor_error(code);
 }
 
 fn print_host_executor_error(code: &str) {
