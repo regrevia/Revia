@@ -258,7 +258,7 @@ function Test-ReferenceProjectTranslateForm([string[]]$Arguments) {
 }
 
 function Get-ReferenceCommand([string]$Command, [string[]]$Arguments) {
-  if ($Version -cne '1.0.0-rc.2.2.1') { return $null }
+  if ($Version -cne '1.0.0-rc.2.2.2') { return $null }
   $referenceOnly = Test-ReferenceOnlyCommand -Command $Command
   if ($referenceOnly) { return $Command }
   if ($Command -ceq 'run') {

@@ -205,7 +205,10 @@ const HOST_RESULT_SCHEMA: &str = "re.native-host-execution-result@0.1.0";
 const HOST_RESULT_SCHEMA_VALUED: &str = "re.native-host-execution-result@0.2.0";
 const HOST_RESULT_SCHEMA_FAILURE_DETAILS: &str = "re.native-host-execution-result@0.3.0";
 static TEMP_WORKSPACE_COUNTER: AtomicU64 = AtomicU64::new(0);
-const CLI_HELP: &str = r#"revia native 1.0.0-rc.2.2.1
+const CLI_HELP: &str = concat!(
+    "revia native ",
+    env!("CARGO_PKG_VERSION"),
+    r#"
 
 Usage:
   revia <command> [arguments]
@@ -276,7 +279,8 @@ Commands:
   release-evidence-gate <source> <project> <module> <fault-corpus> <evidence>
 
 Use `revia <command> --help` for a command's arguments.
-"#;
+"#,
+);
 const CLI_EXIT_CODES: &str = "Exit codes:\n  0  success\n  64 usage or unknown command\n  65 source, project, or contract failure\n  66 input file unreadable\n  74 output write failure\n  101 internal panic (a defect; report the input)\n";
 
 fn main() {
@@ -984,7 +988,7 @@ fn main() {
             evidence_path,
         ),
         [command] if command == "--version" => {
-            println!("revia native 1.0.0-rc.2.2.1");
+            println!("revia native {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
         // The legend promises `101` for an internal panic. Until there was a

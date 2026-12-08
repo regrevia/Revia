@@ -45,7 +45,7 @@ git rev-parse --short HEAD
 node --version
 ```
 
-The first prints the release version (`1.0.0-rc.2.2.1` in the current tree),
+The first prints the release version (`1.0.0-rc.2.2.2` in the current tree),
 the second the commit you tested, and the third your Node build; the package
 supports `node >=22.16.0`. Then copy the exact command and its exit status,
 and keep stdout and stderr separate. A rejected program exits `65` with no
@@ -55,7 +55,7 @@ describing it. Include the smallest `.re` file that still fails, not the whole
 project.
 
 中文摘要：报告前从 clone 收集三项：`native/Cargo.toml` 的版本（当前树为
-`1.0.0-rc.2.2.1`）、`git rev-parse --short HEAD` 的 commit、`node --version`
+`1.0.0-rc.2.2.2`）、`git rev-parse --short HEAD` 的 commit、`node --version`
 （包支持 `node >=22.16.0`）。贴出完整命令与退出码，stdout 与 stderr 分开贴；
 被拒绝的程序退出 `65`、没有 stdout，stderr 上的诊断形如
 `path:line:column: code (expected …, got …)`。给出仍会失败的最小 `.re` 文件。

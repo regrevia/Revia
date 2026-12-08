@@ -199,7 +199,7 @@ source_form_diagnostic() {
 }
 
 check_source_form_invocation() {
-  [ "$VERSION" = '1.0.0-rc.2.2.1' ] || return 0
+  [ "$VERSION" = '1.0.0-rc.2.2.2' ] || return 0
   command=${1:-}
   [ "$#" -gt 0 ] && shift
 

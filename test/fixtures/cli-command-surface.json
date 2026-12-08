@@ -1,5 +1,5 @@
 {
-  "historical_native_version": "1.0.0-rc.2.2.1",
+  "historical_native_version": "1.0.0-rc.2.2.2",
   "native_run_arity": 3,
   "native_commands": [
     "check",

@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const ROOT = fileURLToPath(new URL('../', import.meta.url))
 const SCRIPT = fileURLToPath(new URL('../scripts/package-native-release.sh', import.meta.url))
 const BINARY = resolve(ROOT, 'native/target/release/revia')
+const VERSION = (await readFile(join(ROOT, 'VERSION'), 'utf8')).trim()
 
 test('a local macOS package verifies, installs, archives, and runs without a checkout', {
   skip: process.platform !== 'darwin' || process.arch !== 'arm64'
@@ -31,6 +32,9 @@ test('a local macOS package verifies, installs, archives, and runs without a che
     },
   })
   assert.equal(result.status, 0, result.stderr)
+  const banner = spawnSync(BINARY, ['--version'], { encoding: 'utf8', timeout: 10_000 })
+  assert.equal(banner.status, 0, banner.stderr)
+  assert.equal(banner.stdout, `revia native ${VERSION}\n`)
   const evidence = JSON.parse(await readFile(join(output, 'evidence.json'), 'utf8'))
   assert.equal(evidence.schema, 'revia.local-release-probe@0.1.0')
   assert.equal(evidence.status, 'local-unreleased')
@@ -44,18 +48,17 @@ test('a local macOS package verifies, installs, archives, and runs without a che
   assert.equal(evidence.program_stdout, 'Hello, World!\n')
   assert.equal(evidence.exit_code, 0)
   assert.ok(['clean', 'uncommitted'].includes(evidence.source_tree_state))
-  const archive = await readFile(join(output, 'revia-1.0.0-rc.2.2.1-darwin-arm64.tar.gz'))
+  const archive = await readFile(join(output, `revia-${VERSION}-darwin-arm64.tar.gz`))
   assert.equal(
     evidence.archive_sha256,
     `sha256:${createHash('sha256').update(archive).digest('hex')}`,
   )
-  const version = (await readFile(join(ROOT, 'VERSION'), 'utf8')).trim()
   const executable = await readFile(join(output, 'candidate', 'revia'))
   const checksum = await readFile(join(output, 'checksums.txt'), 'utf8')
   assert.equal(
     checksum,
-    `${createHash('sha256').update(archive).digest('hex')}  revia-${version}-darwin-arm64.tar.gz\n`
-      + `${createHash('sha256').update(executable).digest('hex')}  revia-${version}-darwin-arm64\n`,
+    `${createHash('sha256').update(archive).digest('hex')}  revia-${VERSION}-darwin-arm64.tar.gz\n`
+      + `${createHash('sha256').update(executable).digest('hex')}  revia-${VERSION}-darwin-arm64\n`,
   )
   const receipt = JSON.parse(spawnSync(join(output, 'unpacked/revia'), [
     'execute', join(output, 'hello.re'), `sha256:${'0'.repeat(64)}`,
