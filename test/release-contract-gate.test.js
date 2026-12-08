@@ -123,6 +123,23 @@ test('draft download jobs have viewer access while public execution stays unauth
   assert.ok(GATE.includes("Remove-Item Env:GH_TOKEN"));
 });
 
+test('pending targets report skips without turning missing archives into failures', () => {
+  assert.ok(GATE.includes('id: target-state'));
+  for (const step of [
+    'Download POSIX draft asset',
+    'Smoke POSIX draft asset without repository token',
+    'Download Windows draft asset',
+    'Smoke Windows draft asset without repository token',
+  ]) {
+    const start = GATE.indexOf(`- name: ${step}`);
+    const end = GATE.indexOf('\n      - name: ', start + 1);
+    const body = GATE.slice(start, end);
+    assert.ok(body.includes("steps.target-state.outputs.status == 'measured-native'"), step);
+  }
+  assert.ok(GATE.includes('[ "$status" = pending ] || [ "$status" = measured-native ]'));
+  assert.ok(GATE.includes("case \"$status\" in\n            pending) printf '%s\\n' \"pending target: $TARGET\" ;;"));
+});
+
 test('the gate delegates its binary assertions to the shared release contract', () => {
   const invocations = GATE.match(/node (?:scripts|contract)\/release-contract-smoke\.mjs/g) ?? [];
   assert.ok(

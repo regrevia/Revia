@@ -84,8 +84,27 @@ jobs:
         with:
           ref: ${{ inputs.tag }}
           persist-credentials: false
+      - name: Bind this runner to its measured target status
+        id: target-state
+        env:
+          TARGET: ${{ matrix.target }}
+          VERSION_NUMBER: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          matrix=$(jq -er '.target_matrix' runtime/build-metadata.json)
+          test "$(jq -er '.version' "$matrix")" = "${VERSION_NUMBER#v}"
+          count=$(jq -er --arg target "$TARGET" '[.targets[] | select(.target == $target)] | length' "$matrix")
+          test "$count" = 1
+          status=$(jq -er --arg target "$TARGET" '.targets[] | select(.target == $target) | .status' "$matrix")
+          [ "$status" = pending ] || [ "$status" = measured-native ]
+          case "$status" in
+            pending) printf '%s\n' "pending target: $TARGET" ;;
+            measured-native) printf '%s\n' "measured target: $TARGET" ;;
+          esac
+          printf 'status=%s\n' "$status" >> "$GITHUB_OUTPUT"
       - name: Download POSIX draft asset
-        if: runner.os != 'Windows'
+        if: runner.os != 'Windows' && steps.target-state.outputs.status == 'measured-native'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
@@ -100,7 +119,7 @@ jobs:
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$asset" --dir assets
           test -f "assets/$asset"
       - name: Smoke POSIX draft asset without repository token
-        if: runner.os != 'Windows'
+        if: runner.os != 'Windows' && steps.target-state.outputs.status == 'measured-native'
         env:
           TAG: ${{ inputs.tag }}
           TARGET: ${{ matrix.target }}
@@ -125,7 +144,7 @@ jobs:
           chmod 755 package/revia
           node scripts/release-contract-smoke.mjs
       - name: Download Windows draft asset
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && steps.target-state.outputs.status == 'measured-native'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
@@ -140,7 +159,7 @@ jobs:
           gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --pattern $asset --dir assets
           if (-not (Test-Path -LiteralPath "assets/$asset")) { throw 'draft asset missing' }
       - name: Smoke Windows draft asset without repository token
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && steps.target-state.outputs.status == 'measured-native'
         env:
           TAG: ${{ inputs.tag }}
           TARGET: ${{ matrix.target }}
