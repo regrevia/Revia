@@ -23,6 +23,7 @@
     "patch",
     "review-index",
     "build",
+    "project-diagram",
     "project-projection",
     "project-react",
     "module-surface"
@@ -53,6 +54,7 @@
     { "args": ["check", "--write", "examples/hello.re"], "id": "check-write-option" },
     { "args": ["translate", "--format", "json", "examples/hello.re"], "id": "translate-json-option" },
     { "args": ["project-check", "--format", "json", "examples/agent-review"], "id": "project-check-json-option" },
+    { "args": ["project-diagram", "--format", "svg", "examples/agent-expense-review"], "id": "project-diagram" },
     { "args": ["project-run", "--fixture", "fixture.json", "examples/agent-review"], "id": "project-run-fixture-option" },
     { "args": ["project-translate", "examples/agent-review"], "id": "project-translate-default-source" },
     { "args": ["project-translate", "--locale", "en-US", "examples/agent-review"], "id": "project-translate-locale-source" },

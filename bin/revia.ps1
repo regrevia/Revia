@@ -50,7 +50,7 @@ The Node reference CLI has a separate source-oriented surface:
   npm run re -- definition <file.re>
   npm run re -- definition-resolve --digest <sha256> <file.re>
   view, audit, profile, patch, review-index, build, project-projection,
-  project-react, module-surface, project-translate
+  project-react, module-surface, project-translate, project-diagram
 
 Use "revia help <command>" for both signatures where they overlap.
 '@
@@ -111,6 +111,7 @@ Reference: npm run re -- project-translate [--locale zh-CN|en-US] [--format json
       break
     }
     'project-projection' { 'Node reference only: npm run re -- project-projection --routes <routes.json> --out <dir> <project-dir>'; break }
+    'project-diagram' { 'Node reference only: npm run re -- project-diagram [--view auto|states|modules] [--agent <name>] [--format dot|svg] <project-dir>'; break }
     'project-react' { 'Node reference only: npm run re -- project-react --contract <projection.json> --out <dir>'; break }
     'module-surface' { 'Node reference only: npm run re -- module-surface --manifest <manifest.json> <file.re>'; break }
     default {
@@ -125,11 +126,11 @@ function Test-SourceFile([string]$Path) {
 }
 
 function Test-ReferenceOnlyCommand([string]$Command) {
-  return @('definition', 'definition-resolve', 'view', 'audit', 'profile', 'patch', 'review-index', 'build', 'project-projection', 'project-react', 'module-surface') -ccontains $Command
+  return @('definition', 'definition-resolve', 'view', 'audit', 'profile', 'patch', 'review-index', 'build', 'project-diagram', 'project-projection', 'project-react', 'module-surface') -ccontains $Command
 }
 
 function Test-LauncherHelpCommand([string]$Command) {
-  return @('check', 'definition', 'definition-resolve', 'run', 'manifest', 'translate', 'view', 'audit', 'profile', 'patch', 'review-index', 'build', 'project-check', 'project-run', 'project-translate', 'project-projection', 'project-react', 'module-surface') -ccontains $Command
+  return @('check', 'definition', 'definition-resolve', 'run', 'manifest', 'translate', 'view', 'audit', 'profile', 'patch', 'review-index', 'build', 'project-check', 'project-run', 'project-translate', 'project-diagram', 'project-projection', 'project-react', 'module-surface') -ccontains $Command
 }
 
 function Test-ReferenceLocale([string]$Value) {
