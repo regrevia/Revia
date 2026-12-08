@@ -582,6 +582,16 @@ impl SqliteCliDriver {
         script.push_str("COMMIT;\n");
         let output = self.run_script(&script)?;
         if !output.status.success() {
+            if std::env::var_os("REVIA_SQLITE_DEBUG_ERRORS").as_deref()
+                == Some(std::ffi::OsStr::new("1"))
+            {
+                eprintln!(
+                    "sqlite transaction failed: status={} stdout={} stderr={}",
+                    output.status,
+                    sqlite_debug_excerpt(&output.stdout),
+                    sqlite_debug_excerpt(&output.stderr)
+                );
+            }
             return Err(ServerError::TransactionRolledBack);
         }
         Ok(SqlTransactionResult {
@@ -691,6 +701,14 @@ fn escape_sqlite_dot_string(value: &str) -> String {
         .replace('\n', "\\n")
         .replace('\r', "\\r")
         .replace('\t', "\\t")
+}
+
+fn sqlite_debug_excerpt(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes)
+        .chars()
+        .flat_map(|character| character.escape_default())
+        .take(512)
+        .collect()
 }
 
 fn parse_query_rows(bytes: &[u8]) -> Result<Vec<BTreeMap<String, SqlValue>>, ServerError> {
@@ -1131,5 +1149,15 @@ fn utf8_width(byte: u8) -> Option<usize> {
         0xe0..=0xef => Some(3),
         0xf0..=0xf4 => Some(4),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod sqlite_debug_tests {
+    use super::sqlite_debug_excerpt;
+
+    #[test]
+    fn error_excerpts_escape_control_characters() {
+        assert_eq!(sqlite_debug_excerpt(b"one\r\ntwo"), r"one\r\ntwo");
     }
 }

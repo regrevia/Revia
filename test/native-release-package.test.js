@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -118,6 +118,10 @@ test('--build creates a missing release binary in a clean checkout before packag
       ...process.env,
       HOME: temporary,
       XDG_CACHE_HOME: join(temporary, 'cache'),
+      // Artifact locations stay isolated, but the host toolchain remains a
+      // prerequisite when this fixture builds the released executable.
+      RUSTUP_HOME: process.env.RUSTUP_HOME ?? join(homedir(), '.rustup'),
+      CARGO_HOME: process.env.CARGO_HOME ?? join(homedir(), '.cargo'),
     },
   })
   assert.equal(result.status, 0, result.stderr)

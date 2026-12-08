@@ -237,6 +237,7 @@ fn run_with_sqlite(
             command.env(key, value);
         }
     }
+    command.env("REVIA_SQLITE_DEBUG_ERRORS", "1");
     command.output().unwrap()
 }
 
