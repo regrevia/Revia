@@ -9,26 +9,26 @@
     {
       "target": "darwin-arm64",
       "status": "measured-native",
-      "source_commit": "788edc11c16cbe062e7d5e7ad5d52349b65da527",
-      "source_inventory_digest": "sha256:218779d94c8686b4ba356e38fed545aef814c0b5c9bd96336cb067f007c10ee9",
-      "archive_sha256": "sha256:7a53f5f3c63876c16165f22c8e1c448af33f1caace9e773854d1ef9be3b78b18",
-      "binary_sha256": "sha256:0ff4109495ef8fd10e7c3da9d14a1c3921dfdc824d70acda1efe045f4a02b9ce"
+      "source_commit": "f672f1eace980cde303b21aa75ca069677a72c3b",
+      "source_inventory_digest": "sha256:43d5714dd253653db074168a47157bb303f8fcbce682c1a479eed1f411d234db",
+      "archive_sha256": "sha256:227938631b2efc1c1d95f50dce8f5627a33531bd053e2df64faf932fcd0e1125",
+      "binary_sha256": "sha256:8619a600d70ff62792aa8b4ba3c1dbf84cbcfa4eff378349b21e50a7a31e7521"
     },
     {
       "target": "linux-x64",
       "status": "measured-native",
-      "source_commit": "788edc11c16cbe062e7d5e7ad5d52349b65da527",
-      "source_inventory_digest": "sha256:218779d94c8686b4ba356e38fed545aef814c0b5c9bd96336cb067f007c10ee9",
+      "source_commit": "f672f1eace980cde303b21aa75ca069677a72c3b",
+      "source_inventory_digest": "sha256:43d5714dd253653db074168a47157bb303f8fcbce682c1a479eed1f411d234db",
       "archive_sha256": "sha256:ca7a34d437d9c4e7d76fada63b36216ff807ad7800e6d34cdfd0524b61563ba0",
       "binary_sha256": "sha256:be8dfeb8672f34d4fb0ff833aa7c1a06fccf37a5d2e627ad638fc63caf6857b5"
     },
     {
       "target": "windows-x64",
       "status": "measured-native",
-      "source_commit": "788edc11c16cbe062e7d5e7ad5d52349b65da527",
-      "source_inventory_digest": "sha256:218779d94c8686b4ba356e38fed545aef814c0b5c9bd96336cb067f007c10ee9",
-      "archive_sha256": "sha256:f8b9acb84d5ae5152012f665a9989c960ca99b77a0960eb5bfb831020ffa78cd",
-      "binary_sha256": "sha256:41b2f63bd33dc83ebe3b750dc7bd6e6951fbeea4707fd1982681c73b226972b1"
+      "source_commit": "f672f1eace980cde303b21aa75ca069677a72c3b",
+      "source_inventory_digest": "sha256:43d5714dd253653db074168a47157bb303f8fcbce682c1a479eed1f411d234db",
+      "archive_sha256": "sha256:354a08e118f0ea4fd607251a327f0bbc36209c2484bf4785f4ace6d00b4206ee",
+      "binary_sha256": "sha256:480c5dabbba5580837d8592ee666d68a5360436f084625600c03ffdcce7a02fd"
     }
   ]
 }

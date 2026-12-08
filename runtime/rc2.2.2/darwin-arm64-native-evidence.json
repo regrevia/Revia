@@ -3,9 +3,10 @@
   "version": "1.0.0-rc.2.2.2",
   "target": "darwin-arm64",
   "status": "measured-native",
-  "source_commit": "788edc11c16cbe062e7d5e7ad5d52349b65da527",
-  "source_inventory_digest": "sha256:218779d94c8686b4ba356e38fed545aef814c0b5c9bd96336cb067f007c10ee9",
-  "binary_sha256": "0ff4109495ef8fd10e7c3da9d14a1c3921dfdc824d70acda1efe045f4a02b9ce",
-  "archive_sha256": "7a53f5f3c63876c16165f22c8e1c448af33f1caace9e773854d1ef9be3b78b18",
-  "scope": "native macOS build in a clean detached worktree, workspace tests, release packaging, isolated install, launcher verification, and independent unpack execution"
+  "source_commit": "f672f1eace980cde303b21aa75ca069677a72c3b",
+  "source_inventory_digest": "sha256:43d5714dd253653db074168a47157bb303f8fcbce682c1a479eed1f411d234db",
+  "binary_sha256": "8619a600d70ff62792aa8b4ba3c1dbf84cbcfa4eff378349b21e50a7a31e7521",
+  "archive_sha256": "227938631b2efc1c1d95f50dce8f5627a33531bd053e2df64faf932fcd0e1125",
+  "scope": "native macOS build, workspace tests, release packaging, isolated install, launcher verification, and independent unpack execution",
+  "native_workflow": 47986576193
 }
