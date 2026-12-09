@@ -232,7 +232,7 @@ Commands:
   project-run-verify <run>
   project-run-receipt-verify <receipt> <run>
   project-run [--project-receipt <receipt>] [--print-values] <project> <cache> <build> <profile-digest> <toolchain-digest> <module> <input-digest>
-  runtime-run [--authority-pin <pin> [--authority-receipt <receipt>]] [--print-values] <bundle> <input-digest> <sandbox>
+  runtime-run [--host-observations <path>] [--authority-pin <pin> [--authority-receipt <receipt>]] [--print-values] <bundle> <input-digest> <sandbox>
   task-request <config.json> <request.json> <sandbox> <bundle.json> <review.json>
   approval-authority <socket> <state-dir> <policy.json>
   task-run <bundle.json> <approval-socket> <sandbox>
@@ -316,6 +316,10 @@ fn main() {
         print_values,
         failure_details,
         host_observations: host_observations.as_deref(),
+    };
+    let runtime_options = RuntimeRunOptions {
+        print_values,
+        observations: host_observations.as_deref(),
     };
     let result = match arguments.as_slice() {
         [command] if command == "--help" || command == "help" => cli_help(),
@@ -448,7 +452,7 @@ fn main() {
                 sandbox_path,
                 None,
                 None,
-                print_values,
+                runtime_options,
             )
         }
         [
@@ -470,7 +474,7 @@ fn main() {
                 sandbox_path,
                 Some(authority_pin_path),
                 Some(receipt_path),
-                print_values,
+                runtime_options,
             )
         }
         [
@@ -486,7 +490,7 @@ fn main() {
             sandbox_path,
             Some(authority_pin_path),
             None,
-            print_values,
+            runtime_options,
         ),
         [command, bundle_path, input_digest, pin_path] if command == "runtime-authority-pin" => {
             runtime_authority_pin(bundle_path, input_digest, pin_path)
@@ -1020,7 +1024,7 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "Usage: revia <check|lex|digest|canonical|manifest|translate> <file> | compile [--schema-registry <registry>] <source> <artifact> | execute [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] [--failure-details] [--host-observations <path>] <source> <input-digest> | runtime-package <source> <bundle> | runtime-verify <bundle> | runtime-authority-pin <bundle> <input-digest> <pin> | runtime-receipt-verify <pin> <receipt> <result> <stdout> | project-run-verify <run> | runtime-run [--print-values] <bundle> <input-digest> <sandbox> | capability-comparison <catalog> <output> | capability-project-comparison <catalog> <project> <cache> <build> <profile-digest> <toolchain-digest> <output> | conformance-run <source> <input-digest> <transcript> | cross-language-matrix <source> <input-digest> <transcript> <node-result> <output> | replay-catalog <catalog> <output> | comparison-catalog <catalog> <project> <output> | experiment-kit <catalog> <project> <output> | replay-fault-catalog <catalog> <output> | replay-fault-corpus <corpus> <output> | replay-fault-corpus-gate <corpus> <evidence> | verify [--schema-registry <registry>] <graph> <artifact> | run [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] [--failure-details] [--host-observations <path>] <graph> <artifact> <input-digest> | project-init <directory> | project-reseal [--receipt] <project> | project-lock [--schema-registry <registry>] <project> | project-check [--require-lock] [--schema-registry <registry>] <project> | project-test <project> | project-scale <project> | project-execute-plan <project> <plan> <profile-digest> <toolchain-digest> <input-digest> | project-execute-plan-direct <project> <plan> <profile-digest> <toolchain-digest> <input-digest> | project-execute-plan-cached <project> <plan> <execution-cache> <profile-digest> <toolchain-digest> <input-digest> | project-execute <project> <module> <profile-digest> <toolchain-digest> <input-digest> | project-benchmark <project> <module> <profile-digest> <toolchain-digest> <input-digest> <report> | project-translate <project> <cache> <build> <profile-digest> <toolchain-digest> <module> | project-run [--project-receipt <receipt>] [--print-values] <project> <cache> <build> <profile-digest> <toolchain-digest> <module> <input-digest> | project-run-sandbox <project> <cache> <build> <profile-digest> <toolchain-digest> <module> <input-digest> <sandbox> | project-build <project> <cache> <build> <profile-digest> <toolchain-digest> | server-smoke | project-server-smoke <project> <module> <profile-digest> <toolchain-digest> <input-digest> | release-package <binary> <candidate> <target> <source-digest> <toolchain-digest> | release-verify <candidate> <target> <source-digest> <toolchain-digest> | release-install <candidate> <target> <source-digest> <toolchain-digest> | release-rollback <install> <target> <source-digest> <toolchain-digest> | release-matrix <target> <output> | node-free-gate <source> <project> <module> <report> | developer-gate <project> <module> <input-digest> <report> | toolchain-gate <source> <project> <module> <input-digest> <report> | release-evidence-gate <source> <project> <module> <fault-corpus> <evidence>"
+                "Usage: revia <check|lex|digest|canonical|manifest|translate> <file> | compile [--schema-registry <registry>] <source> <artifact> | execute [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] [--failure-details] [--host-observations <path>] <source> <input-digest> | runtime-package <source> <bundle> | runtime-verify <bundle> | runtime-authority-pin <bundle> <input-digest> <pin> | runtime-receipt-verify <pin> <receipt> <result> <stdout> | project-run-verify <run> | runtime-run [--host-observations <path>] [--authority-pin <pin> [--authority-receipt <receipt>]] [--print-values] <bundle> <input-digest> <sandbox> | capability-comparison <catalog> <output> | capability-project-comparison <catalog> <project> <cache> <build> <profile-digest> <toolchain-digest> <output> | conformance-run <source> <input-digest> <transcript> | cross-language-matrix <source> <input-digest> <transcript> <node-result> <output> | replay-catalog <catalog> <output> | comparison-catalog <catalog> <project> <output> | experiment-kit <catalog> <project> <output> | replay-fault-catalog <catalog> <output> | replay-fault-corpus <corpus> <output> | replay-fault-corpus-gate <corpus> <evidence> | verify [--schema-registry <registry>] <graph> <artifact> | run [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] [--failure-details] [--host-observations <path>] <graph> <artifact> <input-digest> | project-init <directory> | project-reseal [--receipt] <project> | project-lock [--schema-registry <registry>] <project> | project-check [--require-lock] [--schema-registry <registry>] <project> | project-test <project> | project-scale <project> | project-execute-plan <project> <plan> <profile-digest> <toolchain-digest> <input-digest> | project-execute-plan-direct <project> <plan> <profile-digest> <toolchain-digest> <input-digest> | project-execute-plan-cached <project> <plan> <execution-cache> <profile-digest> <toolchain-digest> <input-digest> | project-execute <project> <module> <profile-digest> <toolchain-digest> <input-digest> | project-benchmark <project> <module> <profile-digest> <toolchain-digest> <input-digest> <report> | project-translate <project> <cache> <build> <profile-digest> <toolchain-digest> <module> | project-run [--project-receipt <receipt>] [--print-values] <project> <cache> <build> <profile-digest> <toolchain-digest> <module> <input-digest> | project-run-sandbox <project> <cache> <build> <profile-digest> <toolchain-digest> <module> <input-digest> <sandbox> | project-build <project> <cache> <build> <profile-digest> <toolchain-digest> | server-smoke | project-server-smoke <project> <module> <profile-digest> <toolchain-digest> <input-digest> | release-package <binary> <candidate> <target> <source-digest> <toolchain-digest> | release-verify <candidate> <target> <source-digest> <toolchain-digest> | release-install <candidate> <target> <source-digest> <toolchain-digest> | release-rollback <install> <target> <source-digest> <toolchain-digest> | release-matrix <target> <output> | node-free-gate <source> <project> <module> <report> | developer-gate <project> <module> <input-digest> <report> | toolchain-gate <source> <project> <module> <input-digest> <report> | release-evidence-gate <source> <project> <module> <fault-corpus> <evidence>"
             );
             Err(64)
         }
@@ -1042,10 +1046,16 @@ struct ExecutionOptions<'a> {
     host_observations: Option<&'a str>,
 }
 
+#[derive(Clone, Copy)]
+struct RuntimeRunOptions<'a> {
+    print_values: bool,
+    observations: Option<&'a str>,
+}
+
 fn take_host_observation_path(arguments: &mut Vec<String>) -> Option<String> {
     if !matches!(
         arguments.first().map(String::as_str),
-        Some("execute" | "run")
+        Some("execute" | "run" | "runtime-run")
     ) {
         return None;
     }
@@ -1063,7 +1073,7 @@ fn take_host_observation_path(arguments: &mut Vec<String>) -> Option<String> {
             .is_none_or(|path| path.is_empty() || path.starts_with('-'))
     {
         eprintln!(
-            "Usage: revia execute|run --host-observations <new-file> [other supported options] <required inputs>"
+            "Usage: revia execute|run|runtime-run --host-observations <new-file> [other supported options] <required inputs>"
         );
         process::exit(64);
     }
@@ -1103,7 +1113,7 @@ fn command_help(command: &str) -> Result<(), i32> {
             "revia runtime-verify <bundle>\n  Verify a native runtime bundle offline without running program effects.\n"
         }
         "runtime-run" => {
-            "revia runtime-run [--authority-pin <pin> [--authority-receipt <receipt>]] [--print-values] <bundle> <input-digest> <sandbox>\n  Verify and execute a native runtime bundle in an explicit filesystem sandbox.\n  --print-values reports the typed value each capability invocation returned.\n"
+            "revia runtime-run [--host-observations <path>] [--authority-pin <pin> [--authority-receipt <receipt>]] [--print-values] <bundle> <input-digest> <sandbox>\n  Verify and execute a native runtime bundle in an explicit filesystem sandbox.\n  --print-values reports the typed value each capability invocation returned.\n"
         }
         "runtime-authority-pin" => {
             "revia runtime-authority-pin <bundle> <input-digest> <pin>\n  Emit a canonical load-time authority pin for runtime-run.\n"
@@ -1846,8 +1856,12 @@ fn runtime_run(
     sandbox_path: &str,
     authority_pin_path: Option<&str>,
     authority_receipt_path: Option<&str>,
-    print_values: bool,
+    options: RuntimeRunOptions<'_>,
 ) -> Result<(), i32> {
+    let RuntimeRunOptions {
+        print_values,
+        observations,
+    } = options;
     let bundle_bytes = fs::read(bundle_path).map_err(|_| {
         print_runtime_bundle_error("native-runtime-bundle-unreadable");
         66
@@ -1938,6 +1952,9 @@ fn runtime_run(
         print_runtime_bundle_error(&error.code);
         65
     })?;
+    if let Some(path) = observations {
+        write_host_observations(path, &execution.result, bridge.observations())?;
+    }
     let values = print_values.then_some(execution.invocation_values.as_slice());
     let (result_bytes, stdout_bytes) =
         host_vm_result_bytes(&execution.result, values, &program_stdout).map_err(|code| {

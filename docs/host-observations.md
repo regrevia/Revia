@@ -1,17 +1,16 @@
 # Native host observations
 
 The source-built native CLI can preserve a bounded, digest-only observation
-report for one completed `execute` or checked-artifact `run` execution.
-`HostBackedBridge` already records this
-information while dispatching host requests; this option exposes it without
-adding fields to the authoritative execution result or changing its receipt
-digest.
+report for one completed `execute`, checked-artifact `run`, or sandboxed
+`runtime-run` execution. `HostBackedBridge` already records this information
+while dispatching host requests; this option exposes it without adding fields
+to the authoritative execution result or changing its receipt digest.
 
 This is a **native CLI diagnostic report**, not a Node reference-toolchain flag,
 a full system audit log, a signature, or a producer attestation. It does not
 change a program's declared capabilities or add filesystem/process authority.
 
-## Explicit source and checked-artifact output
+## Explicit single-artifact output
 
 ```sh
 mkdir -p scratch/host-observation
@@ -31,11 +30,13 @@ the repository's `native:record-inputs` → build → finalize → check sequenc
 Choose a new output filename on each invocation; rerunning with the same file
 name will refuse to overwrite it.
 
-The option is accepted for `execute` and checked-artifact `run`, combining
-`--print-values` and the remaining invocation options as needed. It is not
-accepted for `runtime-run` or `project-run`, whose argument validators and
-output contracts are unchanged. If an invocation does not include
-`--host-observations`, no observation file is produced.
+The option is accepted for `execute`, checked-artifact `run`, and sandboxed
+`runtime-run`, combining their supported invocation options as needed. It is
+not accepted for `project-run`, whose argument validator and output contract
+are unchanged. If an invocation does not include `--host-observations`, no
+observation file is produced.
+
+### Checked artifact
 
 The same report can be requested for a separately compiled, checked artifact
 without rebuilding it during `run`:
@@ -55,6 +56,34 @@ The compiled command retains the existing artifact verification and execution
 path; it does not bypass bytecode inspection and re-translate an unverified
 different artifact. Use a different report path because existing evidence stays
 intact.
+
+### Sandboxed runtime bundle
+
+A packaged runtime bundle also exposes the records from its actual
+sandbox-bound host bridge:
+
+```sh
+mkdir -p scratch/host-observation/sandbox
+cp examples/hello.re scratch/host-observation/hello.re
+native/target/release/revia runtime-package \
+  scratch/host-observation/hello.re \
+  scratch/host-observation/runtime.rebundle
+native/target/release/revia runtime-run \
+  --host-observations scratch/host-observation/runtime-report.json \
+  scratch/host-observation/runtime.rebundle \
+  sha256:0000000000000000000000000000000000000000000000000000000000000000 \
+  scratch/host-observation/sandbox
+```
+
+The runtime bundle is still verified before execution. The guest's file
+operations remain confined to the specified sandbox. The report is written by
+the command's explicitly authorized output path, not by a guest filesystem
+capability. Its `effect_committed` fields describe the guest's observed host
+operations; the diagnostic file is not another guest stdout or file write.
+
+Existing `--authority-pin`, `--authority-receipt`, and `--print-values` options
+retain their separate behavior. The report is not included in the runtime
+bundle digest or substituted for an execution or load-receipt document.
 
 ## Record contents
 
@@ -122,9 +151,9 @@ Replaying into protected audit storage requires its own provenance and signing
 process; this unsigned diagnostic file does not assert that status.
 
 The focused executable-level regression is
-`native/revia-cli/tests/host_observations_cli.rs`. It covers successful reads,
-missing files, argument/payload digests without source text, exact invocation
-identifiers, unchanged default result bytes, preservation of existing files,
-and invalid invocation handling. Its evidence is limited to that opt-in CLI
-slice and the tested targets; it does not imply cross-toolchain or Stable V1.0
-semantic parity.
+`native/revia-cli/tests/host_observations_cli.rs`. It covers successful and
+missing reads, a true source→compile→run path, a packaged runtime bundle in a
+real sandbox, argument/payload digests without source text, exact invocation
+identifiers, unchanged default output and receipt identity, existing-file
+preservation, and invalid invocation handling. It does not imply project-run
+support, cross-toolchain equivalence, or Stable V1.0.

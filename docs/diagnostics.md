@@ -96,7 +96,9 @@ failures retain their existing error envelopes rather than acquiring empty
 failure details.
 
 For opt-in per-call digests, operation names, error kinds and effect-commit
-information on a completed native `execute` or checked-artifact `run`, see [host observations](host-observations.md).
+information on a completed native single-artifact execution, see
+[host observations](host-observations.md). Project-run observations remain
+unexposed.
 
 ## Launcher exit codes
 

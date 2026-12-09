@@ -352,6 +352,99 @@ fn a_refused_file_is_recorded_without_claiming_an_effect_or_a_host_fault() {
 }
 
 #[test]
+fn sandboxed_runtime_run_preserves_observations_and_receipt_identity() {
+    let fixture = Fixture::new("in.txt", Some("bundled-input\n"));
+    let bundle = fixture.0.join("program.rebundle");
+    let sandbox = fixture.0.join("sandbox");
+    fs::create_dir(&sandbox).unwrap();
+    fs::copy(fixture.0.join("in.txt"), sandbox.join("in.txt")).unwrap();
+    let packaged = Command::new(env!("CARGO_BIN_EXE_revia"))
+        .arg("runtime-package")
+        .arg(fixture.0.join("program.re"))
+        .arg(&bundle)
+        .output()
+        .unwrap();
+    assert!(packaged.status.success(), "{packaged:?}");
+
+    let baseline = Command::new(env!("CARGO_BIN_EXE_revia"))
+        .arg("runtime-run")
+        .arg(&bundle)
+        .arg(INPUT_DIGEST)
+        .arg(&sandbox)
+        .output()
+        .unwrap();
+    assert!(baseline.status.success(), "{baseline:?}");
+    let report_path = fixture.0.join("runtime-observations.json");
+    let observed = Command::new(env!("CARGO_BIN_EXE_revia"))
+        .arg("runtime-run")
+        .arg("--host-observations")
+        .arg(&report_path)
+        .arg("--print-values")
+        .arg(&bundle)
+        .arg(INPUT_DIGEST)
+        .arg(&sandbox)
+        .output()
+        .unwrap();
+    assert!(observed.status.success(), "{observed:?}");
+    let plain_report = fixture.0.join("runtime-default-observations.json");
+    let plain = Command::new(env!("CARGO_BIN_EXE_revia"))
+        .arg("runtime-run")
+        .arg("--host-observations")
+        .arg(&plain_report)
+        .arg(&bundle)
+        .arg(INPUT_DIGEST)
+        .arg(&sandbox)
+        .output()
+        .unwrap();
+    assert!(plain.status.success(), "{plain:?}");
+    assert_eq!(baseline.stdout, plain.stdout);
+    let direct = fixture.execute(true);
+    assert_eq!(baseline.stdout, direct.stdout);
+    assert!(direct.status.success(), "{direct:?}");
+    let text = fs::read_to_string(&report_path).unwrap();
+    assert!(!text.contains("bundled-input"));
+    assert!(!text.contains("in.txt"));
+    assert_eq!(text, fs::read_to_string(fixture.output()).unwrap());
+    assert_eq!(text, fs::read_to_string(plain_report).unwrap());
+    let report = parse_json(&text).unwrap();
+    let result = parse_json(std::str::from_utf8(&observed.stdout).unwrap()).unwrap();
+    assert_eq!(
+        string(field(&result, "schema")),
+        "re.native-host-execution-result@0.2.0"
+    );
+    let baseline_result = parse_json(std::str::from_utf8(&baseline.stdout).unwrap()).unwrap();
+    assert_eq!(
+        field(&result, "receipt_digest"),
+        field(&baseline_result, "receipt_digest")
+    );
+    let observations = records(&report);
+    assert_eq!(observations.len(), 1);
+    assert_eq!(
+        string(field(&observations[0], "operation")),
+        "fs.read.read_file"
+    );
+    assert_eq!(
+        field(&observations[0], "invocation_id"),
+        field(&invocations(&result)[0], "invocation_id")
+    );
+    assert_digest(field(&observations[0], "argument_digest"));
+    assert_digest(field(&observations[0], "payload_digest"));
+    let original = fs::read(&report_path).unwrap();
+    let clobber = Command::new(env!("CARGO_BIN_EXE_revia"))
+        .arg("runtime-run")
+        .arg("--host-observations")
+        .arg(&report_path)
+        .arg(&bundle)
+        .arg(INPUT_DIGEST)
+        .arg(&sandbox)
+        .output()
+        .unwrap();
+    assert_eq!(clobber.status.code(), Some(65), "{clobber:?}");
+    assert!(clobber.stdout.is_empty());
+    assert_eq!(fs::read(report_path).unwrap(), original);
+}
+
+#[test]
 fn observations_cannot_clobber_existing_evidence() {
     let fixture = Fixture::new("in.txt", Some("payload\n"));
     let path = fixture.output();
@@ -395,8 +488,15 @@ fn usage_advertises_the_optional_file_and_rejects_invalid_invocations() {
         .unwrap();
     assert_eq!(malformed.status.code(), Some(64), "{malformed:?}");
 
+    let runtime_help = Command::new(env!("CARGO_BIN_EXE_revia"))
+        .args(["runtime-run", "--help"])
+        .output()
+        .unwrap();
+    assert!(runtime_help.status.success(), "{runtime_help:?}");
+    assert!(String::from_utf8_lossy(&runtime_help.stdout).contains("--host-observations"));
+
     let unsupported = Command::new(env!("CARGO_BIN_EXE_revia"))
-        .args(["runtime-run", "--host-observations", "report.json"])
+        .args(["project-run", "--host-observations", "report.json"])
         .output()
         .unwrap();
     assert_eq!(unsupported.status.code(), Some(64), "{unsupported:?}");

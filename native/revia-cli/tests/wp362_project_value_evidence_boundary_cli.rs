@@ -129,7 +129,7 @@ fn the_value_flag_is_refused_on_the_other_project_commands() {
         );
         // The usage line advertises the flag only where it is accepted.
         assert!(diagnostics.contains("project-run [--project-receipt <receipt>] [--print-values]"));
-        assert!(diagnostics.contains("runtime-run [--print-values]"));
+        assert!(diagnostics.contains("runtime-run [--host-observations <path>] [--authority-pin <pin> [--authority-receipt <receipt>]] [--print-values]"));
         assert!(!diagnostics.contains("project-execute [--print-values]"));
     }
 
