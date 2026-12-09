@@ -45,10 +45,12 @@ starter with `native/target/release/revia project-check <directory>` (exit `0`,
 `re.native-project-graph@0.1.0`). After editing a module, run
 `native/target/release/revia project-reseal <directory>` to recompute both
 source-owned digests from the current module bytes and atomically replace the
-manifest. Reseal preserves interface and dependency declarations and other
-project metadata; it does not translate or execute the project, and it does not
-infer a new interface when an exported contract changes. The source CLI still
-rejects the generated `re 0.1 compact` starter as documented above. To pin the
+manifest. On Windows, `project-reseal` accepts long project paths just as
+`project-init` and `project-check` do. Reseal preserves interface and dependency
+declarations and other project metadata; it does not translate or execute the
+project, and it does not infer a new interface when an exported contract
+changes. The source CLI still rejects the generated `re 0.1 compact` starter as
+documented above. To pin the
 checker and optional registry bytes, use `project-lock` and
 `project-check --require-lock`; see [project toolchain lock](../docs/project-toolchain-lock.md).
 
@@ -65,7 +67,8 @@ checker and optional registry bytes, use `project-lock` and
 `native/target/release/revia project-check <directory>` 验证生成的起始项目（以 `0`
 退出，schema 为 `re.native-project-graph@0.1.0`）。修改模块后，运行
 `native/target/release/revia project-reseal <directory>`，按当前模块字节重算两个源码摘要
-并原子替换清单。重封装保留接口、依赖声明和其他项目元数据，不执行翻译或运行，也不会
+并原子替换清单。在 Windows 上，`project-reseal` 与 `project-init`、`project-check`
+一样支持长项目路径。重封装保留接口、依赖声明和其他项目元数据，不执行翻译或运行，也不会
 在导出契约变化时推导新接口。源码 CLI 仍按上文边界拒绝生成的 `re 0.1 compact` 起始项目。
 使用 `project-lock` 与 `project-check --require-lock` 绑定 checker 与可选 registry 字节，见
 [项目工具链锁](../docs/project-toolchain-lock.md)。
