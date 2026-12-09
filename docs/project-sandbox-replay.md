@@ -107,21 +107,31 @@ or followed, and no guest execution is commissioned by that precondition check.
 The caller must choose and provision this output workspace separately from the
 project whose inputs it wants to retain.
 
-It is a scoped write/effect boundary, not permission to treat newly written
-files as unchanged project input or to bypass graph/source checks. It is also
-not a new project-wide read attestation: keep the established read authority
-and output destination explicit, and use the intended sandbox command when
-your fixture requires host reads confined to that same directory. A directory
-supplied here is not automatically proof that every read/input was presented
-in that sandbox in every adapter/host implementation.
+For this native bridge, the caller-selected directory is the `SystemHost` root for
+both `fs.read` and `fs.write`; it is not write-only. You can supply a UTF-8 input
+file there and read it through a declared `@input.read_file` capability. This is
+an explicit, bounded filesystem authority chosen by the caller, not a claim that
+the file became a checked project input or part of a signed input attestation.
+It also does not bypass project graph/source checks or authorize relative paths
+outside that root.
 
-A relative path such as `output.txt` is resolved by the executing host in the
-selected output workspace. Files written there are normal replay effects, not
-an automatic declaration that they can replace `<project>/modules` or other
-source inputs. Paths escaping this workspace through `../` remain refused at the
-host boundary. In the checked example, the program's error branch reports a
-completed run with `outcome_code:2`; no escaped file is created. Do not mistake
-this guest error-result binding for the CLI's own generic failure exit code.
+Other adapters and runtime surfaces are not assumed to have the same root
+selection. The new measurements here concern this selected-module native
+command and its real `SystemHost`; do not infer Node or universal read authority.
+
+A relative operand such as `output.txt` or `input.txt` is resolved beneath the
+selected workspace. Files written there are normal replay effects, not an
+automatic declaration that they can replace `<project>/modules` or other source
+inputs. For reading, `input.txt` must be present in this selected workspace;
+its contents are not re-parsed as a module source or import. Ordinary
+`project-run` instead uses the project directory as the host root. The explicit
+sandbox argument selects a different host filesystem root while retaining the
+independently checked project, graph and translation identities.
+
+Escaping this workspace through `../` stays refused at the host boundary. In the
+checked escape example, the guest error branch reports a completed run with
+`outcome_code:2`; no escaped file is created. Do not mistake this guest
+error-result binding for the CLI's own process usage error.
 
 ## Capture the explicit output sandbox host observations
 
@@ -171,9 +181,11 @@ the old report bytes. Already committed guest effects are not rolled back; the
 measured sandbox file still contains the expected binary output.
 
 The observation option adds no `--project-receipt` or multi-module plan
-surface. It also adds no read allowlisting: the explicit write destination stays
-separate from existing project read authority. Escape and invalid-root refusal
-behavior remains enforced as described above. The executable contract is in
+surface. Recording it does not create another filesystem root: the caller-chosen
+sandbox already bounds the measured filesystem reads and writes. Neither flag
+changes graph/source checks or turns sandbox data into checked project inputs.
+Escape and invalid-root refusal behavior remains enforced as described above.
+The executable contract is in
 `native/revia-cli/tests/project_sandbox_replay_cli.rs`.
 
 ## Optional typed value evidence
@@ -212,6 +224,103 @@ changes result-export authority to Node, or constitutes a release attestation.
 For the original, non-sandboxed project's one-shot diagnostic output and
 matching independent project receipt controls, see
 [`project-run --host-observations`](project-host-observations.md).
+
+## Read caller-supplied UTF-8 data in the sandbox
+
+The explicit directory can contain filesystem input without putting those
+files in the checked project. This runnable example uses the checked-in
+`examples/read-check.re` module and a fresh workspace. Run it from the
+repository root after the documented source-bound release build:
+
+```sh
+work="$(mktemp -d "${TMPDIR:-/tmp}/revia-read-sandbox.XXXXXX")"
+cli="native/target/release/revia"
+
+"$cli" project-init "$work/project"
+cp examples/read-check.re "$work/project/modules/main.re"
+"$cli" project-reseal "$work/project"
+mkdir "$work/sandbox"
+printf 'sandbox-read\n' > "$work/sandbox/input.txt"
+
+module="$(python3 - "$work/project/project.json" <<'PY'
+import json
+import sys
+with open(sys.argv[1], encoding="utf-8") as manifest:
+    print(json.load(manifest)["modules"][0]["name"])
+PY
+)"
+
+"$cli" project-run-sandbox --print-values \
+  --host-observations "$work/observations.json" \
+  "$work/project" "$work/cache" "$work/build" \
+  sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc \
+  sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd \
+  "$module" \
+  sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee \
+  "$work/sandbox" > "$work/result.json"
+
+python3 - "$work" <<'PY'
+from pathlib import Path
+import hashlib
+import json
+import sys
+
+root = Path(sys.argv[1])
+result = json.loads((root / "result.json").read_text())
+assert result["run"]["schema"] == "re.native-project-run@0.2.0"
+assert result["run"]["invocation_values"] == [
+    {"type": "text.utf8", "value": "sandbox-read\n"}
+]
+report_text = (root / "observations.json").read_text()
+report = json.loads(report_text)
+record = report["observations"][0]
+assert record["operation"] == "fs.read.read_file"
+assert record["outcome"] == "text"
+assert record["error"] is None
+assert record["effect_committed"] is False
+assert record["argument_digest"] == "sha256:" + hashlib.sha256(b"input.txt").hexdigest()
+assert record["payload_digest"] == "sha256:" + hashlib.sha256(b"").hexdigest()
+assert not (root / "project/input.txt").exists()
+assert str(root) not in report_text
+assert "sandbox-read" not in report_text
+print("UTF-8 read and digest-only observation verified")
+PY
+
+rm -rf -- "$work"
+```
+
+The file becomes available to `fs.read` because the caller selected this real
+host root; it is not silently made a checked input module. This bounded proof
+uses valid UTF-8, not a claim that invalid UTF-8 becomes a returned text value
+or that arbitrary binary output is supported by this operation.
+
+The successful `fs.read` has an `observation` whose outcome is the bridge-level
+`text`, with `error: null`. A read has `effect_committed: false`, rather than
+claiming a stdout/file write. The path's argument digest is a SHA-256 of the
+request operand; this `fs.read` request has no supplied binary payload, so its
+`payload_digest` is the SHA-256 of empty bytes. Neither is a digest of the file's
+returned content. Apply your own version/authority policy to changing external
+data rather than calling file existence a producer attestation.
+
+The optional typed value output deliberately includes that returned UTF-8
+content in `invocation_values`. The separate report does not also copy it there.
+
+For an operand `../outside.txt`, the measured run follows the guest error
+branch with `outcome_code:2`, not an escaped successful read. Its typed value is
+`{"type":"fs.read_error","value":"outside_sandbox"}`. The actual bridge
+observation instead has `outcome: "error"` and
+`error: "path_outside_sandbox"`, again with `effect_committed: false`. These two
+identifiers are deliberately kept distinct: the first is the typed guest-facing
+read error, and the second is the existing host error name. The checked
+regression places a controlled file at that parent path and checks both exact
+classified errors while retaining that outside file's bytes, rather than hiding
+the result as an unclassified file-not-found or CLI host failure. No successful
+outside-content value is observed.
+
+The executable regression is
+`native/revia-cli/tests/project_sandbox_replay_cli.rs`. The same real CLI path
+also checks that the sandbox report remains tied to the actual typed run and
+does not include the caller's absolute filesystem root.
 
 ## Preserve evidence and clean snapshots
 

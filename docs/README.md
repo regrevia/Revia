@@ -65,7 +65,7 @@ under [`doc/`](../doc/).
 - [`integration.md`](integration.md)
 - [`host-observations.md`](host-observations.md) — bounded native host observations with request/payload digests, not plaintext
 - [`project-host-observations.md`](project-host-observations.md) — selected-module project observations with project, graph, artifact, and receipt identities
-- [`project-sandbox-replay.md`](project-sandbox-replay.md) — replaying selected-module file effects against a caller-provisioned output sandbox with optional typed value evidence and digest-only host observations, not widening input inventory
+- [`project-sandbox-replay.md`](project-sandbox-replay.md) — replaying selected-module filesystem reads/effects against a caller-provisioned sandbox with optional typed value evidence and digest-only host observations, not widening input inventory
 - [`server-conformance.md`](server-conformance.md)
 - [`agent-workflow.md`](agent-workflow.md)
 - [`cross-platform-evidence.md`](cross-platform-evidence.md)

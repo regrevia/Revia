@@ -21,6 +21,7 @@ const INPUT: &str = "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
 const CONTRACT: &str = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const MODULE: &str = "project.sandbox.replay";
 const SOURCE: &str = include_str!("../../../examples/write-check.re");
+const READ_SOURCE: &str = include_str!("../../../examples/read-check.re");
 const RUN_IDENTITIES: [&str; 13] = [
     "artifact_digest",
     "build_key",
@@ -514,4 +515,128 @@ fn sandbox_print_values_help_stays_on_the_selected_command() {
     let help = text(&help.stdout);
     assert!(help.contains("--print-values"));
     assert!(help.contains("re.native-project-run@0.2.0"));
+}
+
+#[test]
+fn sandbox_read_binds_real_utf8_value_and_no_effect_observation() {
+    let fixture = Fixture::new("read-utf8", READ_SOURCE);
+    let expected_text = "sandbox-read\n";
+    fs::write(fixture.sandbox.join("input.txt"), expected_text).unwrap();
+    assert!(!fixture.project.join("input.txt").exists());
+
+    let normal = fixture.run();
+    assert_success(&normal);
+    let normal_envelope = parse_output(&normal, "re.native-project-run-observation@0.1.0");
+    let normal_run = field(&normal_envelope, "run");
+    assert_eq!(
+        string(field(normal_run, "schema")),
+        "re.native-project-run@0.1.0"
+    );
+    assert_eq!(
+        field(normal_run, "outcome_code"),
+        &JsonValue::Number("0".to_owned())
+    );
+    assert!(!text(&normal.stdout).contains("invocation_values"));
+
+    let valued = run_with_options(&fixture, None, true);
+    assert_success(&valued);
+    let valued_envelope = parse_output(&valued, "re.native-project-run-observation@0.1.0");
+    let valued_run = field(&valued_envelope, "run");
+    assert_eq!(
+        string(field(valued_run, "schema")),
+        "re.native-project-run@0.2.0"
+    );
+    let JsonValue::Array(values) = field(valued_run, "invocation_values") else {
+        panic!("expected text value: {valued_run:?}");
+    };
+    assert_eq!(values.len(), 1);
+    assert_eq!(string(field(&values[0], "type")), "text.utf8");
+    assert_eq!(
+        field(&values[0], "value"),
+        &JsonValue::String(expected_text.to_owned())
+    );
+
+    let report_path = fixture.workspace.join("read-observations.json");
+    let observed = run_with_options(&fixture, Some(&report_path), true);
+    assert_success(&observed);
+    assert_eq!(observed.stdout, valued.stdout);
+    let document = fs::read_to_string(&report_path).unwrap();
+    let report = parse_json(&document).unwrap();
+    for name in [
+        "artifact_digest",
+        "graph_revision",
+        "input_digest",
+        "module",
+        "project_digest",
+        "project_graph_revision",
+        "run_digest",
+        "translation_digest",
+        "vm_receipt_digest",
+    ] {
+        assert_eq!(
+            field(&report, name),
+            field(valued_run, name),
+            "mismatched {name}"
+        );
+    }
+    let JsonValue::Array(records) = field(&report, "observations") else {
+        panic!("expected bridge observations: {report:?}");
+    };
+    assert_eq!(records.len(), 1);
+    let record = &records[0];
+    assert_eq!(string(field(record, "instance")), "@input");
+    assert_eq!(string(field(record, "member")), "read_file");
+    assert_eq!(string(field(record, "operation")), "fs.read.read_file");
+    assert_eq!(string(field(record, "outcome")), "text");
+    assert_eq!(field(record, "error"), &JsonValue::Null);
+    assert_eq!(field(record, "effect_committed"), &JsonValue::Bool(false));
+    assert!(!string(field(record, "invocation_id")).is_empty());
+    let expected_argument = format!("sha256:{}", sha256_hex(b"input.txt"));
+    let expected_payload = format!("sha256:{}", sha256_hex(b""));
+    assert_eq!(string(field(record, "argument_digest")), expected_argument);
+    assert_eq!(string(field(record, "payload_digest")), expected_payload);
+    assert!(!document.contains(expected_text));
+    assert!(!document.contains("input.txt"));
+    assert!(!document.contains(fixture.workspace.to_str().unwrap()));
+}
+
+#[test]
+fn sandbox_read_rejects_parent_escape_with_classified_error() {
+    let source = READ_SOURCE.replace("input.txt", "../outside.txt");
+    let fixture = Fixture::new("read-escape", &source);
+    let outside = fixture.workspace.join("outside.txt");
+    fs::write(&outside, b"outside-only\n").unwrap();
+    let report_path = fixture.workspace.join("escape-observations.json");
+    let rejected = run_with_options(&fixture, Some(&report_path), true);
+    assert_success(&rejected);
+    let parsed = parse_output(&rejected, "re.native-project-run-observation@0.1.0");
+    let run = field(&parsed, "run");
+    assert_eq!(
+        field(run, "outcome_code"),
+        &JsonValue::Number("2".to_owned())
+    );
+    let JsonValue::Array(values) = field(run, "invocation_values") else {
+        panic!("expected typed read error: {run:?}");
+    };
+    assert_eq!(values.len(), 1);
+    assert_eq!(string(field(&values[0], "type")), "fs.read_error");
+    assert_eq!(string(field(&values[0], "value")), "outside_sandbox");
+
+    let document = fs::read_to_string(&report_path).unwrap();
+    let report = parse_json(&document).unwrap();
+    let JsonValue::Array(records) = field(&report, "observations") else {
+        panic!("expected negative bridge observation: {report:?}");
+    };
+    assert_eq!(records.len(), 1);
+    let record = &records[0];
+    assert_eq!(string(field(record, "outcome")), "error");
+    assert_eq!(string(field(record, "error")), "path_outside_sandbox");
+    assert_eq!(field(record, "effect_committed"), &JsonValue::Bool(false));
+    let expected_argument = format!("sha256:{}", sha256_hex(b"../outside.txt"));
+    let expected_payload = format!("sha256:{}", sha256_hex(b""));
+    assert_eq!(string(field(record, "argument_digest")), expected_argument);
+    assert_eq!(string(field(record, "payload_digest")), expected_payload);
+    assert_eq!(fs::read(&outside).unwrap(), b"outside-only\n");
+    assert!(!document.contains("outside-only"));
+    assert!(!document.contains("../outside.txt"));
 }
