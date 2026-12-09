@@ -248,7 +248,7 @@ Commands:
   replay-fault-corpus <corpus> <output>
   replay-fault-corpus-gate <corpus> <evidence>
   verify [--schema-registry <registry>] <graph> <artifact>
-  run [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] [--failure-details] <graph> <artifact> <input-digest>
+  run [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] [--failure-details] [--host-observations <path>] <graph> <artifact> <input-digest>
   project-init <directory>
   project-reseal [--receipt] <project>
   project-lock [--schema-registry <registry>] <project>
@@ -312,6 +312,11 @@ fn main() {
     if failure_details {
         arguments.retain(|argument| argument != "--failure-details");
     }
+    let execution_options = ExecutionOptions {
+        print_values,
+        failure_details,
+        host_observations: host_observations.as_deref(),
+    };
     let result = match arguments.as_slice() {
         [command] if command == "--help" || command == "help" => cli_help(),
         [command, topic] if command == "help" => command_help(topic),
@@ -395,9 +400,7 @@ fn main() {
                 input_digest,
                 Some(registry_path),
                 Some(policy_path),
-                print_values,
-                failure_details,
-                host_observations.as_deref(),
+                execution_options,
             )
         }
         [command, flag, registry_path, source_path, input_digest]
@@ -408,9 +411,7 @@ fn main() {
                 input_digest,
                 Some(registry_path),
                 None,
-                print_values,
-                failure_details,
-                host_observations.as_deref(),
+                execution_options,
             )
         }
         [command, flag, policy_path, source_path, input_digest]
@@ -421,20 +422,12 @@ fn main() {
                 input_digest,
                 None,
                 Some(policy_path),
-                print_values,
-                failure_details,
-                host_observations.as_deref(),
+                execution_options,
             )
         }
-        [command, source_path, input_digest] if command == "execute" => execute(
-            source_path,
-            input_digest,
-            None,
-            None,
-            print_values,
-            failure_details,
-            host_observations.as_deref(),
-        ),
+        [command, source_path, input_digest] if command == "execute" => {
+            execute(source_path, input_digest, None, None, execution_options)
+        }
         [command, source_path, bundle_path] if command == "runtime-package" => {
             runtime_package(source_path, bundle_path)
         }
@@ -584,8 +577,7 @@ fn main() {
                 input_digest,
                 Some(registry_path),
                 Some(policy_path),
-                print_values,
-                failure_details,
+                execution_options,
             )
         }
         [
@@ -601,8 +593,7 @@ fn main() {
             input_digest,
             Some(registry_path),
             None,
-            print_values,
-            failure_details,
+            execution_options,
         ),
         [
             command,
@@ -617,8 +608,7 @@ fn main() {
             input_digest,
             None,
             Some(policy_path),
-            print_values,
-            failure_details,
+            execution_options,
         ),
         [command, graph_path, artifact_path, input_digest] if command == "run" => run(
             graph_path,
@@ -626,8 +616,7 @@ fn main() {
             input_digest,
             None,
             None,
-            print_values,
-            failure_details,
+            execution_options,
         ),
         [command, flag, project_path] if command == "project-reseal" && flag == "--receipt" => {
             project_reseal(project_path, true)
@@ -1031,7 +1020,7 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "Usage: revia <check|lex|digest|canonical|manifest|translate> <file> | compile [--schema-registry <registry>] <source> <artifact> | execute [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] [--failure-details] [--host-observations <path>] <source> <input-digest> | runtime-package <source> <bundle> | runtime-verify <bundle> | runtime-authority-pin <bundle> <input-digest> <pin> | runtime-receipt-verify <pin> <receipt> <result> <stdout> | project-run-verify <run> | runtime-run [--print-values] <bundle> <input-digest> <sandbox> | capability-comparison <catalog> <output> | capability-project-comparison <catalog> <project> <cache> <build> <profile-digest> <toolchain-digest> <output> | conformance-run <source> <input-digest> <transcript> | cross-language-matrix <source> <input-digest> <transcript> <node-result> <output> | replay-catalog <catalog> <output> | comparison-catalog <catalog> <project> <output> | experiment-kit <catalog> <project> <output> | replay-fault-catalog <catalog> <output> | replay-fault-corpus <corpus> <output> | replay-fault-corpus-gate <corpus> <evidence> | verify [--schema-registry <registry>] <graph> <artifact> | run [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] [--failure-details] <graph> <artifact> <input-digest> | project-init <directory> | project-reseal [--receipt] <project> | project-lock [--schema-registry <registry>] <project> | project-check [--require-lock] [--schema-registry <registry>] <project> | project-test <project> | project-scale <project> | project-execute-plan <project> <plan> <profile-digest> <toolchain-digest> <input-digest> | project-execute-plan-direct <project> <plan> <profile-digest> <toolchain-digest> <input-digest> | project-execute-plan-cached <project> <plan> <execution-cache> <profile-digest> <toolchain-digest> <input-digest> | project-execute <project> <module> <profile-digest> <toolchain-digest> <input-digest> | project-benchmark <project> <module> <profile-digest> <toolchain-digest> <input-digest> <report> | project-translate <project> <cache> <build> <profile-digest> <toolchain-digest> <module> | project-run [--project-receipt <receipt>] [--print-values] <project> <cache> <build> <profile-digest> <toolchain-digest> <module> <input-digest> | project-run-sandbox <project> <cache> <build> <profile-digest> <toolchain-digest> <module> <input-digest> <sandbox> | project-build <project> <cache> <build> <profile-digest> <toolchain-digest> | server-smoke | project-server-smoke <project> <module> <profile-digest> <toolchain-digest> <input-digest> | release-package <binary> <candidate> <target> <source-digest> <toolchain-digest> | release-verify <candidate> <target> <source-digest> <toolchain-digest> | release-install <candidate> <target> <source-digest> <toolchain-digest> | release-rollback <install> <target> <source-digest> <toolchain-digest> | release-matrix <target> <output> | node-free-gate <source> <project> <module> <report> | developer-gate <project> <module> <input-digest> <report> | toolchain-gate <source> <project> <module> <input-digest> <report> | release-evidence-gate <source> <project> <module> <fault-corpus> <evidence>"
+                "Usage: revia <check|lex|digest|canonical|manifest|translate> <file> | compile [--schema-registry <registry>] <source> <artifact> | execute [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] [--failure-details] [--host-observations <path>] <source> <input-digest> | runtime-package <source> <bundle> | runtime-verify <bundle> | runtime-authority-pin <bundle> <input-digest> <pin> | runtime-receipt-verify <pin> <receipt> <result> <stdout> | project-run-verify <run> | runtime-run [--print-values] <bundle> <input-digest> <sandbox> | capability-comparison <catalog> <output> | capability-project-comparison <catalog> <project> <cache> <build> <profile-digest> <toolchain-digest> <output> | conformance-run <source> <input-digest> <transcript> | cross-language-matrix <source> <input-digest> <transcript> <node-result> <output> | replay-catalog <catalog> <output> | comparison-catalog <catalog> <project> <output> | experiment-kit <catalog> <project> <output> | replay-fault-catalog <catalog> <output> | replay-fault-corpus <corpus> <output> | replay-fault-corpus-gate <corpus> <evidence> | verify [--schema-registry <registry>] <graph> <artifact> | run [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] [--failure-details] [--host-observations <path>] <graph> <artifact> <input-digest> | project-init <directory> | project-reseal [--receipt] <project> | project-lock [--schema-registry <registry>] <project> | project-check [--require-lock] [--schema-registry <registry>] <project> | project-test <project> | project-scale <project> | project-execute-plan <project> <plan> <profile-digest> <toolchain-digest> <input-digest> | project-execute-plan-direct <project> <plan> <profile-digest> <toolchain-digest> <input-digest> | project-execute-plan-cached <project> <plan> <execution-cache> <profile-digest> <toolchain-digest> <input-digest> | project-execute <project> <module> <profile-digest> <toolchain-digest> <input-digest> | project-benchmark <project> <module> <profile-digest> <toolchain-digest> <input-digest> <report> | project-translate <project> <cache> <build> <profile-digest> <toolchain-digest> <module> | project-run [--project-receipt <receipt>] [--print-values] <project> <cache> <build> <profile-digest> <toolchain-digest> <module> <input-digest> | project-run-sandbox <project> <cache> <build> <profile-digest> <toolchain-digest> <module> <input-digest> <sandbox> | project-build <project> <cache> <build> <profile-digest> <toolchain-digest> | server-smoke | project-server-smoke <project> <module> <profile-digest> <toolchain-digest> <input-digest> | release-package <binary> <candidate> <target> <source-digest> <toolchain-digest> | release-verify <candidate> <target> <source-digest> <toolchain-digest> | release-install <candidate> <target> <source-digest> <toolchain-digest> | release-rollback <install> <target> <source-digest> <toolchain-digest> | release-matrix <target> <output> | node-free-gate <source> <project> <module> <report> | developer-gate <project> <module> <input-digest> <report> | toolchain-gate <source> <project> <module> <input-digest> <report> | release-evidence-gate <source> <project> <module> <fault-corpus> <evidence>"
             );
             Err(64)
         }
@@ -1046,8 +1035,18 @@ fn cli_help() -> Result<(), i32> {
     Ok(())
 }
 
+#[derive(Clone, Copy)]
+struct ExecutionOptions<'a> {
+    print_values: bool,
+    failure_details: bool,
+    host_observations: Option<&'a str>,
+}
+
 fn take_host_observation_path(arguments: &mut Vec<String>) -> Option<String> {
-    if arguments.first().is_none_or(|command| command != "execute") {
+    if !matches!(
+        arguments.first().map(String::as_str),
+        Some("execute" | "run")
+    ) {
         return None;
     }
     let occurrences = arguments
@@ -1064,7 +1063,7 @@ fn take_host_observation_path(arguments: &mut Vec<String>) -> Option<String> {
             .is_none_or(|path| path.is_empty() || path.starts_with('-'))
     {
         eprintln!(
-            "Usage: revia execute --host-observations <new-file> [--schema-registry <registry>] [--capability-policy <policy>] <source> <input-digest>"
+            "Usage: revia execute|run --host-observations <new-file> [other supported options] <required inputs>"
         );
         process::exit(64);
     }
@@ -1164,7 +1163,7 @@ fn command_help(command: &str) -> Result<(), i32> {
             "revia verify [--schema-registry <registry>] <graph> <artifact>\n  Verify a graph-bound artifact.\n"
         }
         "run" => {
-            "revia run [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] [--failure-details] <graph> <artifact> <input-digest>\n  Execute a verified artifact; --print-values reports capability values.\n  --failure-details adds the precise bridge kind and code to a capability-failure result.\n  --capability-policy admits declared host members only; built-in capabilities (process.*, fs.*, clock.*) are bounded by the host sandbox instead.\n"
+            "revia run [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] [--failure-details] [--host-observations <path>] <graph> <artifact> <input-digest>\n  Execute a verified artifact; --print-values reports capability values.\n  --host-observations <path> writes a new report file without overwriting existing bytes.\n  --failure-details adds the precise bridge kind and code to a capability-failure result.\n  --capability-policy admits declared host members only; built-in capabilities (process.*, fs.*, clock.*) are bounded by the host sandbox instead.\n"
         }
         "project-lock" => {
             "revia project-lock [--schema-registry <registry>] <project>\n  Write a lock for this executable and the optional registry bytes.\n"
@@ -1448,10 +1447,13 @@ fn execute(
     input_digest: &str,
     registry_path: Option<&str>,
     policy_path: Option<&str>,
-    print_values: bool,
-    failure_details: bool,
-    host_observations: Option<&str>,
+    options: ExecutionOptions<'_>,
 ) -> Result<(), i32> {
+    let ExecutionOptions {
+        print_values,
+        failure_details,
+        host_observations,
+    } = options;
     let declared = read_declarations(registry_path)?;
     let graph = read_graph_with_declarations(source_path, &declared)?;
     let policy = read_capability_policy(policy_path, &graph, &declared, failure_details)?;
@@ -9353,9 +9355,13 @@ fn run(
     input_digest: &str,
     registry_path: Option<&str>,
     policy_path: Option<&str>,
-    print_values: bool,
-    failure_details: bool,
+    options: ExecutionOptions<'_>,
 ) -> Result<(), i32> {
+    let ExecutionOptions {
+        print_values,
+        failure_details,
+        host_observations,
+    } = options;
     let declared = read_declarations(registry_path)?;
     let graph = read_graph_with_declarations(graph_path, &declared)?;
     let policy = read_capability_policy(policy_path, &graph, &declared, failure_details)?;
@@ -9388,6 +9394,9 @@ fn run(
         print_host_executor_failure(&error, failure_details);
         65
     })?;
+    if let Some(path) = host_observations {
+        write_host_observations(path, &execution.result, bridge.observations())?;
+    }
     let values = print_values.then_some(execution.invocation_values.as_slice());
     print_host_vm_result(&execution.result, values, &program_stdout).map_err(|code| {
         print_host_executor_error(&code);

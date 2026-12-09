@@ -193,6 +193,130 @@ fn observations_bind_the_same_call_and_keep_the_default_result_byte_identical() 
 }
 
 #[test]
+fn compiled_run_preserves_observations_and_result_identity() {
+    let fixture = Fixture::new("in.txt", Some("compiled-payload\n"));
+    let program = fixture.0.join("program.re");
+    let artifact = fixture.0.join("program.rbc");
+    let compiled = Command::new(env!("CARGO_BIN_EXE_revia"))
+        .arg("compile")
+        .arg(&program)
+        .arg(&artifact)
+        .current_dir(&fixture.0)
+        .output()
+        .unwrap();
+    assert!(compiled.status.success(), "{compiled:?}");
+
+    let baseline = Command::new(env!("CARGO_BIN_EXE_revia"))
+        .arg("run")
+        .arg(&program)
+        .arg(&artifact)
+        .arg(INPUT_DIGEST)
+        .current_dir(&fixture.0)
+        .output()
+        .unwrap();
+    assert!(baseline.status.success(), "{baseline:?}");
+    assert_eq!(baseline.stdout, fixture.execute(false).stdout);
+
+    let execute_report = fixture.0.join("execute-report.json");
+    let direct = Command::new(env!("CARGO_BIN_EXE_revia"))
+        .arg("execute")
+        .arg("--host-observations")
+        .arg(&execute_report)
+        .arg(&program)
+        .arg(INPUT_DIGEST)
+        .current_dir(&fixture.0)
+        .output()
+        .unwrap();
+    assert!(direct.status.success(), "{direct:?}");
+    let default_run_report = fixture.0.join("run-default-report.json");
+    let default_output = Command::new(env!("CARGO_BIN_EXE_revia"))
+        .arg("run")
+        .arg("--host-observations")
+        .arg(&default_run_report)
+        .arg(&program)
+        .arg(&artifact)
+        .arg(INPUT_DIGEST)
+        .current_dir(&fixture.0)
+        .output()
+        .unwrap();
+    assert!(default_output.status.success(), "{default_output:?}");
+    assert_eq!(default_output.stdout, baseline.stdout);
+    assert_eq!(
+        fs::read(&execute_report).unwrap(),
+        fs::read(default_run_report).unwrap()
+    );
+    let run_report = fixture.0.join("run-report.json");
+    let output = Command::new(env!("CARGO_BIN_EXE_revia"))
+        .arg("run")
+        .arg("--host-observations")
+        .arg(&run_report)
+        .arg("--print-values")
+        .arg(&program)
+        .arg(&artifact)
+        .arg(INPUT_DIGEST)
+        .current_dir(&fixture.0)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(output.stderr.is_empty(), "{output:?}");
+    let result = parse_json(std::str::from_utf8(&output.stdout).unwrap()).unwrap();
+    assert_eq!(
+        string(field(&result, "schema")),
+        "re.native-host-execution-result@0.2.0"
+    );
+    let JsonValue::Array(values) = field(&result, "invocation_values") else {
+        panic!("--print-values must remain available with observations");
+    };
+    assert_eq!(values.len(), invocations(&result).len());
+    assert_eq!(values.len(), 1);
+    let observed = parse_json(&fs::read_to_string(&run_report).unwrap()).unwrap();
+    let records = records(&observed);
+    assert_eq!(records.len(), 1);
+    assert_eq!(
+        field(&observed, "observation_count"),
+        &JsonValue::Number("1".to_owned())
+    );
+    assert_eq!(string(field(&records[0], "member")), "read_file");
+    for (index, record) in records.iter().enumerate() {
+        assert_eq!(
+            field(record, "invocation_id"),
+            field(&invocations(&result)[index], "invocation_id")
+        );
+        assert_digest(field(record, "argument_digest"));
+        assert_digest(field(record, "payload_digest"));
+        assert!(
+            !fs::read_to_string(&run_report)
+                .unwrap()
+                .contains("compiled-payload")
+        );
+    }
+    let plain_result = parse_json(std::str::from_utf8(&baseline.stdout).unwrap()).unwrap();
+    assert_eq!(
+        field(&plain_result, "receipt_digest"),
+        field(&result, "receipt_digest")
+    );
+    assert_eq!(
+        fs::read(execute_report).unwrap(),
+        fs::read(&run_report).unwrap()
+    );
+    let original = fs::read(&run_report).unwrap();
+    let overwrite = Command::new(env!("CARGO_BIN_EXE_revia"))
+        .arg("run")
+        .arg("--host-observations")
+        .arg(&run_report)
+        .arg(&program)
+        .arg(&artifact)
+        .arg(INPUT_DIGEST)
+        .current_dir(&fixture.0)
+        .output()
+        .unwrap();
+    assert_eq!(overwrite.status.code(), Some(65), "{overwrite:?}");
+    assert!(overwrite.stdout.is_empty(), "{overwrite:?}");
+    assert!(String::from_utf8_lossy(&overwrite.stderr).contains("output-exists"));
+    assert_eq!(fs::read(run_report).unwrap(), original);
+}
+
+#[test]
 fn a_refused_file_is_recorded_without_claiming_an_effect_or_a_host_fault() {
     let observed = run("absent.txt", None, true);
     assert!(observed.output.status.success(), "{observed:?}");
@@ -259,8 +383,20 @@ fn usage_advertises_the_optional_file_and_rejects_invalid_invocations() {
     assert!(missing.stdout.is_empty());
     assert!(String::from_utf8_lossy(&missing.stderr).contains("Usage: revia"));
 
+    let run_help = Command::new(env!("CARGO_BIN_EXE_revia"))
+        .args(["run", "--help"])
+        .output()
+        .unwrap();
+    assert!(run_help.status.success(), "{run_help:?}");
+    assert!(String::from_utf8_lossy(&run_help.stdout).contains("--host-observations"));
+    let malformed = Command::new(env!("CARGO_BIN_EXE_revia"))
+        .args(["run", "--host-observations"])
+        .output()
+        .unwrap();
+    assert_eq!(malformed.status.code(), Some(64), "{malformed:?}");
+
     let unsupported = Command::new(env!("CARGO_BIN_EXE_revia"))
-        .args(["run", "--host-observations", "report.json"])
+        .args(["runtime-run", "--host-observations", "report.json"])
         .output()
         .unwrap();
     assert_eq!(unsupported.status.code(), Some(64), "{unsupported:?}");

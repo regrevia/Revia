@@ -1,7 +1,8 @@
 # Native host observations
 
 The source-built native CLI can preserve a bounded, digest-only observation
-report for one completed `execute` run. `HostBackedBridge` already records this
+report for one completed `execute` or checked-artifact `run` execution.
+`HostBackedBridge` already records this
 information while dispatching host requests; this option exposes it without
 adding fields to the authoritative execution result or changing its receipt
 digest.
@@ -10,7 +11,7 @@ This is a **native CLI diagnostic report**, not a Node reference-toolchain flag,
 a full system audit log, a signature, or a producer attestation. It does not
 change a program's declared capabilities or add filesystem/process authority.
 
-## Explicit single-run output
+## Explicit source and checked-artifact output
 
 ```sh
 mkdir -p scratch/host-observation
@@ -30,10 +31,30 @@ the repository's `native:record-inputs` → build → finalize → check sequenc
 Choose a new output filename on each invocation; rerunning with the same file
 name will refuse to overwrite it.
 
-The option is accepted for `execute`, not for `run`, `runtime-run`, or
-`project-run`. Those interfaces keep their existing argument validators and
-output contracts. If an invocation does not include `--host-observations`, no
-observation file is produced.
+The option is accepted for `execute` and checked-artifact `run`, combining
+`--print-values` and the remaining invocation options as needed. It is not
+accepted for `runtime-run` or `project-run`, whose argument validators and
+output contracts are unchanged. If an invocation does not include
+`--host-observations`, no observation file is produced.
+
+The same report can be requested for a separately compiled, checked artifact
+without rebuilding it during `run`:
+
+```sh
+native/target/release/revia compile \
+  scratch/host-observation/read.re \
+  scratch/host-observation/read.rbc
+native/target/release/revia run \
+  --host-observations scratch/host-observation/compiled-report.json \
+  scratch/host-observation/read.re \
+  scratch/host-observation/read.rbc \
+  sha256:0000000000000000000000000000000000000000000000000000000000000000
+```
+
+The compiled command retains the existing artifact verification and execution
+path; it does not bypass bytecode inspection and re-translate an unverified
+different artifact. Use a different report path because existing evidence stays
+intact.
 
 ## Record contents
 
