@@ -33,6 +33,15 @@ surface. Native
 the public source tree does not present them as a complete package manager or
 production project system.
 
+For repeated native file effects, keep ordinary project input authority intact
+and provision the explicit output sandbox of `project-run-sandbox`, instead of
+accepting new files in the project root as unchanged sources. The
+[project sandbox replay guide](project-sandbox-replay.md) is an executable
+init/reseal/repeat-run recipe covering the binary output, exact result schema,
+identity bindings, and escape/invalid-root refusals. This bounded selected-module
+path does not declare a multi-module artifact store, universal read allowlist,
+or Node runtime equivalence.
+
 The checked example project runs one bounded preview execution from its
 checked-in fixture; see
 [the expense-review verification path](../examples/agent-expense-review/README.md#verify--验证).

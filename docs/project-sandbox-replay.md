@@ -1,0 +1,156 @@
+# Replaying project effects in an explicit sandbox
+
+A file-writing program needs an explicit output boundary when it is replayed.
+Ordinary native `project-run` uses its project directory as the host root. If a
+module creates a new file there, that file was not part of the checked project's
+input inventory. A later ordinary load can consequently reject it as
+`unlisted-project-file`; this is not an unchanged-input authority.
+
+Do not suppress that check. When repeated file effects are intended, choose the
+existing native `project-run-sandbox` command and give it a caller-provisioned
+output directory. The command retains the independently checked and translated
+project identity while routing relative file-write effects to that selected
+sandbox.
+
+This page covers a bounded native selected-module path. The plan-execution
+commands and their multi-module state/hand-off artifacts are separate and are
+not converted into one replay contract here.
+
+## Run the same module twice
+
+This example creates a real project from `project-init`, installs a real source
+that writes `hex:410042` into `output.txt`, computes its new manifest with
+`project-reseal`, and executes the same command twice into the same explicit
+output directory. Generate a fresh temporary workspace before replaying; the
+example assumes a source-built release executable and a shell from the
+repository root.
+
+```sh
+work="$(mktemp -d "${TMPDIR:-/tmp}/revia-replay-doc.XXXXXX")"
+cli="native/target/release/revia"
+
+"$cli" project-init "$work/project"
+cp examples/write-check.re "$work/project/modules/main.re"
+"$cli" project-reseal "$work/project"
+mkdir "$work/output"
+
+module="$(python3 - "$work/project/project.json" <<'PY'
+import json
+import sys
+with open(sys.argv[1], encoding='utf-8') as manifest:
+    print(json.load(manifest)["modules"][0]["name"])
+PY
+)"
+
+replay () {
+    "$cli" project-run-sandbox \
+        "$work/project" "$work/cache" "$work/build" \
+        sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc \
+        sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd \
+        "$module" \
+        sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee \
+        "$work/output"
+}
+
+replay > "$work/first.json"
+replay > "$work/second.json"
+cmp "$work/first.json" "$work/second.json"
+
+python3 - "$work" <<'PY'
+from pathlib import Path
+import json
+import sys
+
+root = Path(sys.argv[1])
+assert (root / "output/output.txt").read_bytes() == b"A\0B"
+assert not (root / "project/output.txt").exists()
+result = json.loads((root / "first.json").read_text())
+assert result["schema"] == "re.native-project-run-observation@0.1.0"
+assert result["run"]["outcome_code"] == 0
+assert result["run"] == json.loads((root / "second.json").read_text())["run"]
+for name in (
+    "artifact_digest", "graph_revision", "input_digest", "project_digest",
+    "project_graph_revision", "run_digest", "translation_digest", "vm_receipt_digest",
+):
+    assert len(result["run"][name]) == len("sha256:") + 64
+print("binary output: 410042; replay output: identical")
+PY
+
+rm -rf -- "$work"
+```
+
+The generated module path and name are read from the project's real manifest,
+not guessed or fabricated. `project-reseal` re-binds changed source/interface
+identity before the translation and run; the guest does not receive permission
+to update its own input manifest. Cache/build state remains outside the checked
+project and the explicit output directory.
+
+For the bounded file-writing example with the identities shown above, the two
+printed envelopes are byte-identical. The outer schema is
+`re.native-project-run-observation@0.1.0`; its nested run remains
+`re.native-project-run@0.1.0`. Checked native regression compares the full run
+identity: selected artifact and graph revisions, build/cache/input bindings,
+project identity, translation/run digests, and the VM receipt digest.
+
+That is a deterministic bounded fixture, not a claim that arbitrary external
+state reads, clock calls, randomness, changed source bytes or changed invocation
+inputs will always produce the same receipt. It also does not claim a durable
+signed artifact or a producer attestation.
+
+## Sandbox, not a wider source inventory
+
+The sandbox must already exist as a real directory. Missing roots, regular
+files and symlink roots are refused instead of being silently created/followed.
+The caller must choose and provision this output workspace separately from the
+project whose inputs it wants to retain.
+
+It is a scoped write/effect boundary, not permission to treat newly written
+files as unchanged project input or to bypass graph/source checks. It is also
+not a new project-wide read attestation: keep the established read authority
+and output destination explicit, and use the intended sandbox command when
+your fixture requires host reads confined to that same directory. A directory
+supplied here is not automatically proof that every read/input was presented
+in that sandbox in every adapter/host implementation.
+
+A relative path such as `output.txt` is resolved by the executing host in the
+selected output workspace. Files written there are normal replay effects, not
+an automatic declaration that they can replace `<project>/modules` or other
+source inputs. Paths escaping this workspace through `../` remain refused at the
+host boundary. In the checked example, the program's error branch reports a
+completed run with `outcome_code:2`; no escaped file is created. Do not mistake
+this guest error-result binding for the CLI's own generic failure exit code.
+
+For one-shot project observations, use the separate opt-in
+[`project-run --host-observations`](project-host-observations.md) output path
+if that measured path is the intended authority. Those two commands do not
+become interchangeable because this sandbox route exists.
+
+## Preserve evidence and clean snapshots
+
+Keep comparison results, receipts, caches and reports outside the source
+project. Those files should not change its source inventory or authorize merely
+existing paths. A replay still starts from bytes that can be checked, translated,
+and bound to a project/module identity. If an inventory change is intended,
+re-seal it as part of the project workflow, then measure a new run; do not call
+that an unchanged execution snapshot.
+
+When using ordinary `project-run` with file effects, its output may become part
+of the project directory on purpose. Subsequent ordinary loading must preserve
+`unlisted-project-file` handling for unexpected new input state; the explicit
+sandbox is the supported measured route for this replay scenario, not a blanket
+read/write exception for every project.
+
+The native regression is
+`native/revia-cli/tests/project_sandbox_replay_cli.rs`. It exercises the same
+real `fs.write` and verifies two complete serialized runs, 13 identity fields,
+binary output fidelity, no project-root side effect, `../` escape refusal, and
+invalid-sandbox refusal. It uses a genuine project manifest and checked source;
+it does not mock the host. Native measurements do not assert Node CLI parity,
+production readiness, Stable V1.0, or every adapter's read confinement.
+
+This records the measured answer to
+[issue #81](https://github.com/regrevia/Revia/issues/81): an explicit capability
+output sandbox gives the required replay route without weakening ordinary
+inventory checks. Additional output-artifact formats would need separately
+defined authority and stability semantics rather than assuming that any file a
+program happens to write is already a declared versioned artifact.

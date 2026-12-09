@@ -127,13 +127,16 @@ Project-run can use the project directory as the host root for declared file
 effects. If such a program creates an unlisted file there, loading the same
 project later can reject it as `unlisted-project-file`. This is existing
 input-inventory behavior; the host-observation flag does not silently heal it.
-Use an equivalent clean project snapshot or the intended separately authorized
-output workspace when measuring repeated source-only executions.
+For intended repeated output operations with the same checked input source,
+see [Replaying project effects in an explicit sandbox](project-sandbox-replay.md).
+The native `project-run-sandbox` route has been executed twice against the
+same explicitly provisioned workspace without bypassing this check.
 
 Keep the report and project receipt outside the project when comparing repeated
 executions, and do not interpret a detected source-state change as an unchanged
-source authority. The required durable replay/artifact distinction for ordinary
-file-writing programs is tracked in [issue #81](https://github.com/regrevia/Revia/issues/81).
+source authority. This documents the sandbox replay response to
+[issue #81](https://github.com/regrevia/Revia/issues/81), not an automatic
+versioned artifact stored in the source tree.
 
 The executable regression is
 `native/revia-cli/tests/project_host_observations_cli.rs`. It covers real binary
