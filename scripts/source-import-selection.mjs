@@ -65,6 +65,7 @@ const EXPLICIT_PATHS = [
   'scripts/portable-conformance-evidence-store.js',
   'scripts/package-native-release.sh',
   'scripts/record-release-build-inputs.js',
+  'scripts/report-declared-capability-evidence.mjs',
   'scripts/render-homebrew-formula.js',
   'scripts/run-portable-execution-hard-gate.js',
   'scripts/run-portable-executor-benchmark.js',
