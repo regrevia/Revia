@@ -103,6 +103,19 @@ test('shared refusal corpus produces the same native diagnostic codes', async ()
   }
 })
 
+test('wrong-scope documentation retains the actual diagnostic code from both toolchains', async () => {
+  const source = SOURCE.replace('err(_) => process.exit(1)', 'err(_) => @stdout.write(%text)')
+  const observed = checkSource(source)
+  assert.equal(observed.ok, false)
+  assert.ok(observed.diagnostics.some(({ code }) => code === 'unknown-edge-endpoint'), JSON.stringify(observed.diagnostics))
+  const corpus = JSON.parse(await readFile('test/fixtures/result-binding-refusals.json', 'utf8'))
+  const wrongScope = corpus.cases.find(({ id }) => id === 'wrong-scope')
+  assert.equal(wrongScope.expected_code, 'unknown-edge-endpoint')
+  const documentation = await readFile('docs/result-value-binding.md', 'utf8')
+  assert.ok(documentation.includes('`unknown-edge-endpoint`'), 'the actual scope diagnostic must remain documented')
+  assert.equal(documentation.includes('unknown-value-endpoint'), false)
+})
+
 test('Node canonical 0.2 preserves binding and executes identically', async (context) => {
   const root = await fixture(context)
   const built = buildSource(SOURCE)

@@ -34,7 +34,7 @@ result-to-status conversion.
 - `re 0.2 compact` accepts `ok(%value)` and `err(%error)` as well as `ok(_)`
   and `err(_)`. The alias is local to its branch body.
 - A binding must be consumed by an argument in that branch. A wrong-branch or
-  out-of-scope reference is `unknown-value-endpoint`; an unused binding is
+  out-of-scope reference is `unknown-edge-endpoint`; an unused binding is
   `result-binding-unused`.
 - The subject must have a declared `result<Ok, Error>` type. The branch
   binding receives the corresponding half, not a stringified result or an
