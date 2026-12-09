@@ -60,6 +60,7 @@
     "native/revia-cli/src/main.rs",
     "native/revia-cli/src/project_lock.rs",
     "native/revia-cli/tests/host_observations_cli.rs",
+    "native/revia-cli/tests/project_host_observations_cli.rs",
     "native/revia-cli/tests/project_template.rs",
     "native/revia-cli/tests/wp255_cli.rs",
     "native/revia-cli/tests/wp258_project_cli.rs",

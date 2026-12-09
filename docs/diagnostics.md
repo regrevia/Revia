@@ -97,8 +97,9 @@ failure details.
 
 For opt-in per-call digests, operation names, error kinds and effect-commit
 information on a completed native single-artifact execution, see
-[host observations](host-observations.md). Project-run observations remain
-unexposed.
+[host observations](host-observations.md). For a selected single module, see
+[project host observations](project-host-observations.md). Other project
+execution surfaces remain unexposed.
 
 ## Launcher exit codes
 

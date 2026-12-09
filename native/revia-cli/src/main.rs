@@ -231,7 +231,7 @@ Commands:
   runtime-receipt-verify <pin> <receipt> <result> <stdout>
   project-run-verify <run>
   project-run-receipt-verify <receipt> <run>
-  project-run [--project-receipt <receipt>] [--print-values] <project> <cache> <build> <profile-digest> <toolchain-digest> <module> <input-digest>
+  project-run [--project-receipt <receipt>] [--print-values] [--host-observations <path>] <project> <cache> <build> <profile-digest> <toolchain-digest> <module> <input-digest>
   runtime-run [--host-observations <path>] [--authority-pin <pin> [--authority-receipt <receipt>]] [--print-values] <bundle> <input-digest> <sandbox>
   task-request <config.json> <request.json> <sandbox> <bundle.json> <review.json>
   approval-authority <socket> <state-dir> <policy.json>
@@ -824,6 +824,7 @@ fn main() {
             input_digest,
             Some(receipt_path),
             print_values,
+            host_observations.as_deref(),
         ),
         [
             command,
@@ -844,6 +845,7 @@ fn main() {
             input_digest,
             None,
             print_values,
+            host_observations.as_deref(),
         ),
         [
             command,
@@ -1024,7 +1026,7 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "Usage: revia <check|lex|digest|canonical|manifest|translate> <file> | compile [--schema-registry <registry>] <source> <artifact> | execute [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] [--failure-details] [--host-observations <path>] <source> <input-digest> | runtime-package <source> <bundle> | runtime-verify <bundle> | runtime-authority-pin <bundle> <input-digest> <pin> | runtime-receipt-verify <pin> <receipt> <result> <stdout> | project-run-verify <run> | runtime-run [--host-observations <path>] [--authority-pin <pin> [--authority-receipt <receipt>]] [--print-values] <bundle> <input-digest> <sandbox> | capability-comparison <catalog> <output> | capability-project-comparison <catalog> <project> <cache> <build> <profile-digest> <toolchain-digest> <output> | conformance-run <source> <input-digest> <transcript> | cross-language-matrix <source> <input-digest> <transcript> <node-result> <output> | replay-catalog <catalog> <output> | comparison-catalog <catalog> <project> <output> | experiment-kit <catalog> <project> <output> | replay-fault-catalog <catalog> <output> | replay-fault-corpus <corpus> <output> | replay-fault-corpus-gate <corpus> <evidence> | verify [--schema-registry <registry>] <graph> <artifact> | run [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] [--failure-details] [--host-observations <path>] <graph> <artifact> <input-digest> | project-init <directory> | project-reseal [--receipt] <project> | project-lock [--schema-registry <registry>] <project> | project-check [--require-lock] [--schema-registry <registry>] <project> | project-test <project> | project-scale <project> | project-execute-plan <project> <plan> <profile-digest> <toolchain-digest> <input-digest> | project-execute-plan-direct <project> <plan> <profile-digest> <toolchain-digest> <input-digest> | project-execute-plan-cached <project> <plan> <execution-cache> <profile-digest> <toolchain-digest> <input-digest> | project-execute <project> <module> <profile-digest> <toolchain-digest> <input-digest> | project-benchmark <project> <module> <profile-digest> <toolchain-digest> <input-digest> <report> | project-translate <project> <cache> <build> <profile-digest> <toolchain-digest> <module> | project-run [--project-receipt <receipt>] [--print-values] <project> <cache> <build> <profile-digest> <toolchain-digest> <module> <input-digest> | project-run-sandbox <project> <cache> <build> <profile-digest> <toolchain-digest> <module> <input-digest> <sandbox> | project-build <project> <cache> <build> <profile-digest> <toolchain-digest> | server-smoke | project-server-smoke <project> <module> <profile-digest> <toolchain-digest> <input-digest> | release-package <binary> <candidate> <target> <source-digest> <toolchain-digest> | release-verify <candidate> <target> <source-digest> <toolchain-digest> | release-install <candidate> <target> <source-digest> <toolchain-digest> | release-rollback <install> <target> <source-digest> <toolchain-digest> | release-matrix <target> <output> | node-free-gate <source> <project> <module> <report> | developer-gate <project> <module> <input-digest> <report> | toolchain-gate <source> <project> <module> <input-digest> <report> | release-evidence-gate <source> <project> <module> <fault-corpus> <evidence>"
+                "Usage: revia <check|lex|digest|canonical|manifest|translate> <file> | compile [--schema-registry <registry>] <source> <artifact> | execute [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] [--failure-details] [--host-observations <path>] <source> <input-digest> | runtime-package <source> <bundle> | runtime-verify <bundle> | runtime-authority-pin <bundle> <input-digest> <pin> | runtime-receipt-verify <pin> <receipt> <result> <stdout> | project-run-verify <run> | runtime-run [--host-observations <path>] [--authority-pin <pin> [--authority-receipt <receipt>]] [--print-values] <bundle> <input-digest> <sandbox> | capability-comparison <catalog> <output> | capability-project-comparison <catalog> <project> <cache> <build> <profile-digest> <toolchain-digest> <output> | conformance-run <source> <input-digest> <transcript> | cross-language-matrix <source> <input-digest> <transcript> <node-result> <output> | replay-catalog <catalog> <output> | comparison-catalog <catalog> <project> <output> | experiment-kit <catalog> <project> <output> | replay-fault-catalog <catalog> <output> | replay-fault-corpus <corpus> <output> | replay-fault-corpus-gate <corpus> <evidence> | verify [--schema-registry <registry>] <graph> <artifact> | run [--schema-registry <registry>] [--capability-policy <policy>] [--print-values] [--failure-details] [--host-observations <path>] <graph> <artifact> <input-digest> | project-init <directory> | project-reseal [--receipt] <project> | project-lock [--schema-registry <registry>] <project> | project-check [--require-lock] [--schema-registry <registry>] <project> | project-test <project> | project-scale <project> | project-execute-plan <project> <plan> <profile-digest> <toolchain-digest> <input-digest> | project-execute-plan-direct <project> <plan> <profile-digest> <toolchain-digest> <input-digest> | project-execute-plan-cached <project> <plan> <execution-cache> <profile-digest> <toolchain-digest> <input-digest> | project-execute <project> <module> <profile-digest> <toolchain-digest> <input-digest> | project-benchmark <project> <module> <profile-digest> <toolchain-digest> <input-digest> <report> | project-translate <project> <cache> <build> <profile-digest> <toolchain-digest> <module> | project-run [--project-receipt <receipt>] [--print-values] [--host-observations <path>] <project> <cache> <build> <profile-digest> <toolchain-digest> <module> <input-digest> | project-run-sandbox <project> <cache> <build> <profile-digest> <toolchain-digest> <module> <input-digest> <sandbox> | project-build <project> <cache> <build> <profile-digest> <toolchain-digest> | server-smoke | project-server-smoke <project> <module> <profile-digest> <toolchain-digest> <input-digest> | release-package <binary> <candidate> <target> <source-digest> <toolchain-digest> | release-verify <candidate> <target> <source-digest> <toolchain-digest> | release-install <candidate> <target> <source-digest> <toolchain-digest> | release-rollback <install> <target> <source-digest> <toolchain-digest> | release-matrix <target> <output> | node-free-gate <source> <project> <module> <report> | developer-gate <project> <module> <input-digest> <report> | toolchain-gate <source> <project> <module> <input-digest> <report> | release-evidence-gate <source> <project> <module> <fault-corpus> <evidence>"
             );
             Err(64)
         }
@@ -1055,7 +1057,7 @@ struct RuntimeRunOptions<'a> {
 fn take_host_observation_path(arguments: &mut Vec<String>) -> Option<String> {
     if !matches!(
         arguments.first().map(String::as_str),
-        Some("execute" | "run" | "runtime-run")
+        Some("execute" | "run" | "runtime-run" | "project-run")
     ) {
         return None;
     }
@@ -1073,7 +1075,7 @@ fn take_host_observation_path(arguments: &mut Vec<String>) -> Option<String> {
             .is_none_or(|path| path.is_empty() || path.starts_with('-'))
     {
         eprintln!(
-            "Usage: revia execute|run|runtime-run --host-observations <new-file> [other supported options] <required inputs>"
+            "Usage: revia execute|run|runtime-run|project-run --host-observations <new-file> [other supported options] <required inputs>"
         );
         process::exit(64);
     }
@@ -1203,7 +1205,7 @@ fn command_help(command: &str) -> Result<(), i32> {
             "revia project-translate <project> <cache> <build> <profile-digest> <toolchain-digest> <module>\n  Translate one project module.\n"
         }
         "project-run" => {
-            "revia project-run [--project-receipt <receipt>] [--print-values] <project> <cache> <build> <profile-digest> <toolchain-digest> <module> <input-digest>\n  Execute one project module.\n  --print-values emits re.native-project-run@0.2.0 with the observed invocation values.\n"
+            "revia project-run [--project-receipt <receipt>] [--print-values] [--host-observations <path>] <project> <cache> <build> <profile-digest> <toolchain-digest> <module> <input-digest>\n  Execute one project module.\n  --print-values emits re.native-project-run@0.2.0 with the observed invocation values.\n"
         }
         "project-run-sandbox" => {
             "revia project-run-sandbox <project> <cache> <build> <profile-digest> <toolchain-digest> <module> <input-digest> <sandbox>\n  Execute one project module against an explicit external filesystem sandbox.\n"
@@ -1390,12 +1392,10 @@ fn compile(source_path: &str, artifact_path: &str, registry_path: Option<&str>) 
     Ok(())
 }
 
-fn write_host_observations(
-    path: &str,
-    result: &revia_core::vm::VmResult,
+fn serialize_host_observations(
     observations: &[revia_core::minimal_std::HostObservation],
-) -> Result<(), i32> {
-    let records = observations
+) -> String {
+    observations
         .iter()
         .map(|record| {
             format!(
@@ -1417,7 +1417,15 @@ fn write_host_observations(
             )
         })
         .collect::<Vec<_>>()
-        .join(",");
+        .join(",")
+}
+
+fn write_host_observations(
+    path: &str,
+    result: &revia_core::vm::VmResult,
+    observations: &[revia_core::minimal_std::HostObservation],
+) -> Result<(), i32> {
+    let records = serialize_host_observations(observations);
     let document = format!(
         "{{\"artifact_digest\":{},\"graph_revision\":{},\"input_digest\":{},\"observation_count\":{},\"observations\":[{}],\"schema\":{}}}\n",
         quote(&result.artifact_digest),
@@ -1434,6 +1442,51 @@ fn write_host_observations(
         .map_err(|error| {
             let already_exists = error.kind() == std::io::ErrorKind::AlreadyExists;
             if already_exists {
+                eprintln!("native-host-observation-output-exists");
+                65
+            } else {
+                eprintln!("native-host-observation-write-failure");
+                74
+            }
+        })?;
+    file.write_all(document.as_bytes()).map_err(|_| {
+        eprintln!("native-host-observation-write-failure");
+        74
+    })?;
+    file.flush().map_err(|_| {
+        eprintln!("native-host-observation-write-failure");
+        74
+    })?;
+    Ok(())
+}
+
+fn write_project_host_observations(
+    path: &str,
+    run: &revia_core::project_runtime::NativeProjectRun,
+    observations: &[revia_core::minimal_std::HostObservation],
+) -> Result<(), i32> {
+    let records = serialize_host_observations(observations);
+    let document = format!(
+        "{{\"artifact_digest\":{},\"graph_revision\":{},\"input_digest\":{},\"module\":{},\"observation_count\":{},\"observations\":[{}],\"project_digest\":{},\"project_graph_revision\":{},\"run_digest\":{},\"schema\":{},\"translation_digest\":{},\"vm_receipt_digest\":{}}}\n",
+        quote(&run.vm.artifact_digest),
+        quote(&run.graph_revision),
+        quote(&run.input_digest),
+        quote(&run.module),
+        observations.len(),
+        records,
+        quote(&run.project_digest),
+        quote(&run.translation.project_graph_revision),
+        quote(&run.run_digest),
+        quote("revia.project-host-observation-report@0.1.0"),
+        quote(&run.translation.translation_digest),
+        quote(&run.vm.receipt.receipt_digest),
+    );
+    let mut file = fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(path)
+        .map_err(|error| {
+            if error.kind() == std::io::ErrorKind::AlreadyExists {
                 eprintln!("native-host-observation-output-exists");
                 65
             } else {
@@ -9139,7 +9192,15 @@ fn project_run(
     input_digest: &str,
     receipt_path: Option<&str>,
     print_values: bool,
+    host_observations: Option<&str>,
 ) -> Result<(), i32> {
+    if let (Some(observations), Some(receipt)) = (host_observations, receipt_path)
+        && names_same_path(observations, receipt)
+    {
+        print_project_runtime_error("native-host-observation-output-conflicts-receipt");
+        return Err(65);
+    }
+
     let translation = translate_project_module(
         project_path,
         cache_path,
@@ -9182,6 +9243,9 @@ fn project_run(
         print_project_runtime_error(&error.code);
         65
     })?;
+    if let Some(path) = host_observations {
+        write_project_host_observations(path, &run, bridge.observations())?;
+    }
     if let Some(receipt_path) = receipt_path {
         let receipt = build_project_run_receipt(
             &run.project_digest,
