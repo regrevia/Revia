@@ -81,6 +81,43 @@ pins wrong-type, wrong-scope, and non-result diagnostics on both sides;
 `checkSource` accepts an optional checker registry for these declared-type
 cases without changing the built-in default.
 
+## Runtime bundles
+
+The bounded 0.2 artifact can also be packaged, verified offline, and replayed
+in an explicit filesystem sandbox:
+
+```sh
+mkdir -p scratch/binding-bundle/sandbox
+cp test/fixtures/result-binding-echo.re scratch/binding-bundle/echo.re
+printf 'hello-bundle\n' > scratch/binding-bundle/sandbox/in.txt
+native/target/release/revia runtime-package \
+  scratch/binding-bundle/echo.re scratch/binding-bundle/echo.rebundle
+native/target/release/revia runtime-verify scratch/binding-bundle/echo.rebundle
+native/target/release/revia runtime-run \
+  scratch/binding-bundle/echo.rebundle \
+  sha256:0000000000000000000000000000000000000000000000000000000000000000\
+  scratch/binding-bundle/sandbox
+```
+
+The envelope remains `re.native-runtime-bundle@0.1.0`. Its explicit embedded
+`re 0.2 canonical` text and `re 0.2 bytecode` carry their own editions; the
+envelope's fields and digest construction are edition-neutral. Its
+`profile`, `release`, and `translator` must form either the complete 0.1 or
+complete 0.2 tuple, not an independently selectable mixture of the two.
+
+Source admission alone is not artifact authority. Verification reloads and
+checks the canonical graph, regenerates the expected artifact, and requires the
+parsed artifact and the bundle's toolchain fields to match that verified result.
+The graph revision, source and artifact digests, and bundle digest remain bound
+to those bytes. Substituting a complete legacy metadata tuple and recomputing
+the outer bundle digest consequently does not make a 0.2 artifact valid.
+
+Existing 0.1 bundle contents and execution stay unchanged. Older readers may
+reject the newly supported embedded edition; this is explicit forward
+incompatibility, not an untagged bytecode downgrade. This compatibility covers
+the bounded binding artifact, not arbitrary result syntax, unspecified future
+editions, or Node portable-bytecode/AOT execution.
+
 ## Verification and limits
 
 `native/revia-cli/tests/wp69_result_binding.rs` covers native execute,

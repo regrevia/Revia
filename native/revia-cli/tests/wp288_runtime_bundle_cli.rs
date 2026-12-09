@@ -224,6 +224,62 @@ fn runtime_bundle_rejects_synchronized_payload_resign() {
     fs::remove_dir_all(root).unwrap();
 }
 
+#[test]
+fn bounded_02_binding_package_verify_run_and_version_mismatch() {
+    let root = temp_root("binding-02");
+    let source = root.join("echo.re");
+    let bundle = root.join("binding.rebundle");
+    let sandbox = root.join("sandbox");
+    fs::create_dir_all(&sandbox).unwrap();
+    fs::write(
+        &source,
+        include_str!("../../../test/fixtures/result-binding-echo.re"),
+    )
+    .unwrap();
+    fs::write(root.join("in.txt"), "bundle-result-payload\n").unwrap();
+    fs::write(sandbox.join("in.txt"), "bundle-result-payload\n").unwrap();
+    let packaged = run(&[
+        "runtime-package",
+        source.to_str().unwrap(),
+        bundle.to_str().unwrap(),
+    ]);
+    assert!(packaged.status.success(), "{}", text(&packaged.stderr));
+    let encoded = fs::read_to_string(&bundle).unwrap();
+    assert!(encoded.contains("\"profile\":\"re.native-bytecode@0.2.0\""));
+    let verified = run(&["runtime-verify", bundle.to_str().unwrap()]);
+    let replayed = run(&[
+        "runtime-run",
+        bundle.to_str().unwrap(),
+        INPUT_DIGEST,
+        sandbox.to_str().unwrap(),
+    ]);
+    let direct = run(&["execute", source.to_str().unwrap(), INPUT_DIGEST]);
+    assert!(verified.status.success(), "{}", text(&verified.stderr));
+    assert!(replayed.status.success(), "{}", text(&replayed.stderr));
+    assert_eq!(text(&replayed.stdout), text(&direct.stdout));
+    let parsed = revia_core::runtime_bundle::parse_runtime_bundle(&encoded).unwrap();
+    assert!(parsed.canonical_source.starts_with("re 0.2 canonical\n"));
+    let mut wrong_release = parsed.clone();
+    wrong_release.release = revia_core::bytecode::NATIVE_BYTECODE_RELEASE.to_owned();
+    let mismatch =
+        revia_core::runtime_bundle::serialize_runtime_bundle(&wrong_release).unwrap_err();
+    assert_eq!(mismatch.code, "native-runtime-bundle-toolchain-mismatch");
+
+    let mut forged_legacy = parsed;
+    forged_legacy.profile = revia_core::bytecode::NATIVE_BYTECODE_PROFILE.to_owned();
+    forged_legacy.release = revia_core::bytecode::NATIVE_BYTECODE_RELEASE.to_owned();
+    forged_legacy.translator = revia_core::bytecode::NATIVE_BYTECODE_TRANSLATOR.to_owned();
+    forged_legacy.bundle_digest =
+        digest(canonicalize(&bundle_json_without_digest(&forged_legacy)).as_bytes());
+    let forged_source = format!("{}\n", canonicalize(&bundle_json(&forged_legacy)));
+    let rejected = revia_core::runtime_bundle::verify_runtime_bundle(&forged_source).unwrap_err();
+    assert_eq!(
+        rejected.code,
+        "native-runtime-bundle-artifact-authority-mismatch"
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
 fn run(arguments: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_revia"))
         .args(arguments)

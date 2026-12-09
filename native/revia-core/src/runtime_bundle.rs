@@ -2,7 +2,8 @@ use std::collections::BTreeSet;
 
 use crate::{
     bytecode::{
-        NATIVE_BYTECODE_PROFILE, NATIVE_BYTECODE_RELEASE, NATIVE_BYTECODE_TRANSLATOR,
+        NATIVE_BYTECODE_PROFILE, NATIVE_BYTECODE_PROFILE_02, NATIVE_BYTECODE_RELEASE,
+        NATIVE_BYTECODE_RELEASE_02, NATIVE_BYTECODE_TRANSLATOR, NATIVE_BYTECODE_TRANSLATOR_02,
         load_bytecode_artifact, verify_bytecode_artifact,
     },
     canonical_json::{JsonValue, canonicalize},
@@ -125,14 +126,6 @@ pub fn verify_runtime_bundle(source: &str) -> Result<NativeRuntimeBundle, Runtim
             "native-runtime-bundle-artifact-authority-mismatch",
         ));
     }
-    if bundle.profile != NATIVE_BYTECODE_PROFILE
-        || bundle.release != NATIVE_BYTECODE_RELEASE
-        || bundle.translator != NATIVE_BYTECODE_TRANSLATOR
-    {
-        return Err(RuntimeBundleError::new(
-            "native-runtime-bundle-toolchain-mismatch",
-        ));
-    }
     if bundle.bundle_digest != bundle_digest(&bundle)? {
         return Err(RuntimeBundleError::new(
             "native-runtime-bundle-digest-mismatch",
@@ -148,7 +141,8 @@ fn validate_bundle(bundle: &NativeRuntimeBundle) -> Result<(), RuntimeBundleErro
         ));
     }
     if bundle.canonical_source.is_empty()
-        || !bundle.canonical_source.starts_with("re 0.1 canonical\n")
+        || !(bundle.canonical_source.starts_with("re 0.1 canonical\n")
+            || bundle.canonical_source.starts_with("re 0.2 canonical\n"))
         || !bundle.canonical_source.ends_with('\n')
         || bundle.canonical_source.contains('\r')
     {
@@ -170,10 +164,13 @@ fn validate_bundle(bundle: &NativeRuntimeBundle) -> Result<(), RuntimeBundleErro
             "native-runtime-bundle-digest-invalid",
         ));
     }
-    if bundle.profile != NATIVE_BYTECODE_PROFILE
-        || bundle.release != NATIVE_BYTECODE_RELEASE
-        || bundle.translator != NATIVE_BYTECODE_TRANSLATOR
-    {
+    let supported_toolchain = (bundle.profile == NATIVE_BYTECODE_PROFILE
+        && bundle.release == NATIVE_BYTECODE_RELEASE
+        && bundle.translator == NATIVE_BYTECODE_TRANSLATOR)
+        || (bundle.profile == NATIVE_BYTECODE_PROFILE_02
+            && bundle.release == NATIVE_BYTECODE_RELEASE_02
+            && bundle.translator == NATIVE_BYTECODE_TRANSLATOR_02);
+    if !supported_toolchain {
         return Err(RuntimeBundleError::new(
             "native-runtime-bundle-toolchain-mismatch",
         ));
