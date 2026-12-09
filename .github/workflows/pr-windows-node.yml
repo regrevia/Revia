@@ -1,0 +1,59 @@
+name: Verify external Windows node paths
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  windows-node-path:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          path: source-with-space
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Bind native build inputs and produce the Windows executable
+        working-directory: source-with-space
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') {
+            throw 'Windows x64 is required for this probe'
+          }
+          node scripts/record-release-build-inputs.js --rebuild
+          if ($LASTEXITCODE -ne 0) { throw "record begin failed: $LASTEXITCODE" }
+          cargo build --workspace --release --locked --manifest-path native/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw "cargo failed: $LASTEXITCODE" }
+          node scripts/record-release-build-inputs.js
+          if ($LASTEXITCODE -ne 0) { throw "record finalize failed: $LASTEXITCODE" }
+          node scripts/record-release-build-inputs.js --check
+          if ($LASTEXITCODE -ne 0) { throw "record check failed: $LASTEXITCODE" }
+      - name: Execute the project and native binary guards from a spaced path
+        working-directory: source-with-space
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $report = Join-Path $env:RUNNER_TEMP 'windows-node-path-test.log'
+          & node --test test/project-template.test.js test/release-binary-state.test.js 2>&1 |
+            Tee-Object -FilePath $report
+          if ($LASTEXITCODE -ne 0) { throw "focused tests failed: $LASTEXITCODE" }
+          $text = [System.IO.File]::ReadAllText($report)
+          foreach ($expected in @('tests 15', 'pass 15', 'skipped 0')) {
+            if (-not $text.Contains($expected)) { throw "expected test population: $expected" }
+          }
+          (Get-FileHash -LiteralPath 'native/target/release/revia.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+      - name: Preserve the focused execution report
+        uses: actions/upload-artifact@65462800fd760344b1a7b4382951275a0abb4808
+        with:
+          name: windows-node-path-report
+          if-no-files-found: error
+          path: ${{ runner.temp }}/windows-node-path-test.log
+          retention-days: 7

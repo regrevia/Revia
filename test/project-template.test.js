@@ -5,9 +5,11 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 
 import { releaseBinarySkipReason, releaseBinaryState } from './release-binary-state.js'
 
+const repositoryRoot = fileURLToPath(new URL('../', import.meta.url))
 const projectRoot = new URL('../projects/_template/', import.meta.url)
 
 function sha256(bytes) {
@@ -41,12 +43,11 @@ test('public project template manifest is canonical and bound to its source', ()
 })
 
 test('public project template passes the source CLI project workflow', () => {
-  const root = new URL('../', import.meta.url).pathname
   for (const args of [
     ['project-check', '--format', 'json', 'projects/_template'],
   ]) {
     const result = spawnSync(process.execPath, ['src/cli/re.js', ...args], {
-      cwd: root,
+      cwd: repositoryRoot,
       encoding: 'utf8',
     })
     assert.equal(result.status, 0, `${args.join(' ')}: ${result.stderr}`)
@@ -71,8 +72,7 @@ test('native project-init output is documented and checkable by native check', (
   )
   assert.ok(template.includes('native/target/release/revia project-surface-check'))
 
-  const root = new URL('../', import.meta.url).pathname
-  const nativeState = releaseBinaryState(root)
+  const nativeState = releaseBinaryState(repositoryRoot)
   // A binary that is there but older than the newest watched source measures
   // source it was not built from, which is the same as not measuring at all and
   // is reported as one.
@@ -93,7 +93,7 @@ test('native project-init output is documented and checkable by native check', (
   const nodeCheck = spawnSync(
     process.execPath,
     ['src/cli/re.js', 'project-check', '--format', 'json', target],
-    { cwd: root, encoding: 'utf8' }
+    { cwd: repositoryRoot, encoding: 'utf8' }
   )
   assert.equal(nodeCheck.status, 65, nodeCheck.stderr)
   const nodeBody = JSON.parse(nodeCheck.stdout)
@@ -122,7 +122,7 @@ test('native project-init output is documented and checkable by native check', (
   const tampered = spawnSync(
     process.execPath,
     ['src/cli/re.js', 'project-check', '--format', 'json', target],
-    { cwd: root, encoding: 'utf8' }
+    { cwd: repositoryRoot, encoding: 'utf8' }
   )
   assert.equal(tampered.status, 65)
   assert.ok(
@@ -132,7 +132,7 @@ test('native project-init output is documented and checkable by native check', (
   )
 
   const templateCheck = spawnSync(binary, ['project-surface-check', 'projects/_template'], {
-    cwd: root,
+    cwd: repositoryRoot,
     encoding: 'utf8',
   })
   assert.equal(templateCheck.status, 0, templateCheck.stderr)
