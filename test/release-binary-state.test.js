@@ -5,7 +5,6 @@ import { utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
 
 import { nativeBinaryState, recordNativeBuildInputs } from './native-binary-staleness.js'
 import {
@@ -42,13 +41,15 @@ test('a checkout without a release binary says so instead of passing', async (t)
   assert.equal(result.state, 'absent')
   assert.equal(result.binary, releaseBinaryPath(root))
   const reason = releaseBinarySkipReason(result)
-  assert.match(reason, /native[/\\]target[/\\]release[/\\]revia is not built in this checkout$/u)
+  assert.equal(reason, `${result.binary} is not built in this checkout`)
 })
 
 test('a binary newer than every watched source is the only one measured', async (t) => {
   const root = await syntheticTree(t)
   const source = join(root, 'native', 'revia-cli', 'src', 'main.rs')
-  const binary = releaseBinaryPath(root)
+  const executable = process.platform === 'win32' ? 'revia.exe' : 'revia'
+  const binary = join(root, 'native', 'target', 'release', executable)
+  assert.equal(releaseBinaryPath(root), binary)
   await writeFile(source, 'fn main() {}\n')
   await writeFile(binary, 'binary\n')
   utimesSync(source, base / second, base / second)
@@ -124,7 +125,7 @@ function withoutTestContext() {
 test('a skipped measurement reaches the JUnit report as skipped', async (t) => {
   const root = await syntheticTree(t)
   const probe = join(root, 'probe.test.js')
-  const helper = fileURLToPath(new URL('./release-binary-state.js', import.meta.url))
+  const helper = new URL('./release-binary-state.js', import.meta.url).href
   await writeFile(
     probe,
     [
