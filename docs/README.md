@@ -22,6 +22,7 @@ under [`doc/`](../doc/).
 | Load-time authority / 加载时权威链 | [`load-time-authority.md`](load-time-authority.md) |
 | Inspect historical RC1 evidence / 查看历史 RC1 证据 | [`evidence.md`](evidence.md), [`../experiments/rc1/`](../experiments/rc1/) |
 | Understand release requirements / 了解发行要求 | [`release-policy.md`](release-policy.md), [`stable-release-gate.md`](stable-release-gate.md) |
+| Install the unsigned macOS prerelease, with explicit limits / 安装未签名的 macOS 预发布版本及其明确限制 | [`macos-unsigned-install.md`](macos-unsigned-install.md) |
 | Integrate a host or protocol / 集成宿主或协议 | [`integration.md`](integration.md), [`server-conformance.md`](server-conformance.md) |
 | Change an example and verify the change / 修改示例并验证 | [`../examples/README.md#after-you-edit--修改之后`](../examples/README.md#after-you-edit--修改之后) |
 | Try the checked project projection / 试用项目接口 projection | [`examples/agent-expense-review/`](../examples/agent-expense-review/) |
@@ -74,6 +75,8 @@ under [`doc/`](../doc/).
 - [`evidence.md`](evidence.md)
 - [`release-policy.md`](release-policy.md)
 - [`stable-release-gate.md`](stable-release-gate.md)
+- [`macos-unsigned-install.md`](macos-unsigned-install.md) — explicitly scoped
+  unsigned RC2.2.2 installation, with signing and isolation boundaries measured
 - [`rc1-license-and-limitations.md`](rc1-license-and-limitations.md)
 - [`rc1-sealed-export-contract.md`](rc1-sealed-export-contract.md)
 - [`rc1-trial-kit-contract.md`](rc1-trial-kit-contract.md)

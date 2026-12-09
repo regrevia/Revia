@@ -1,0 +1,38 @@
+{
+  "schema": "revia.macos-unsigned-install-evidence@0.1.0",
+  "release": "v1.0.0-rc.2.2.2",
+  "version": "1.0.0-rc.2.2.2",
+  "target": "darwin-arm64",
+  "os_version": "27.3",
+  "archive_sha256": "e5cabffb0d6fa0376103632d3e0bd91efb71ce18ea636941aaffa0958af11d5b",
+  "binary_sha256": "8619a600d70ff62792aa8b4ba3c1dbf84cbcfa4eff378349b21e50a7a31e7521",
+  "signature": {
+    "kind": "adhoc",
+    "team_id": null,
+    "codesign_verify_exit_code": 0,
+    "notarization": "pending"
+  },
+  "gatekeeper_default_result": "rejected",
+  "procedure": {
+    "kind": "user-consented-scoped-quarantine-removal",
+    "documented": true,
+    "documentation": "docs/macos-unsigned-install.md",
+    "synthetic_quarantine_read_back": "0081;69400000;",
+    "browser_quarantine_proved": false,
+    "before_scoped_removal_exit_code": 0,
+    "removed_attribute_only": "com.apple.quarantine",
+    "scoped_to": "unpacked/revia",
+    "after_scoped_removal_exit_code": 0,
+    "after_scoped_removal_quarantine_present": false,
+    "native_version_stdout": "revia native 1.0.0-rc.2.2.2",
+    "native_hello_check_ok": true
+  },
+  "isolation": {
+    "clean_user_profile_verified": false,
+    "disposable_vm_verified": false,
+    "basis": "No non-interactive administrator credential was available for a disposable profile. No acceptance is inferred for an isolated first-launch dialog or real browser download."
+  },
+  "notarized_install_claimed": false,
+  "clean_gatekeeper_first_launch_claimed": false,
+  "source_measurement_revision": "9054c9818677f11bf5d2dd41c71b032a260c2745"
+}

@@ -89,6 +89,36 @@ suggested `npx` availability, or a named Homebrew tap. The package remains
 private-to-registry. Direct archive installation does not claim a lower glibc
 baseline. The former Linux x64 glibc 2.39 requirement is unchanged.
 
+## Unsigned macOS Prerelease Trust / macOS 预发布信任边界
+
+Archive-identity verification and isolated native execution on a build runner do
+not establish Gatekeeper acceptance of a browser-downloaded executable. The
+published `v1.0.0-rc.2.2.2` Darwin arm64 archive is **ad-hoc signed**, has no
+Team ID, and has no notarization approval record. It is not described as a
+notarized installer. Its `darwin-x64` counterpart remains pending.
+
+As an explicitly **unsigned prerelease** option, the documented user-consented,
+single-executable quarantine-removal procedure in
+[`macos-unsigned-install.md`](macos-unsigned-install.md) was performed against
+the exact public archive on macOS 27.3. Its archive and executable digests
+matched the release records, and the subsequently executed version/check
+commands succeeded. `runtime/rc2.2.2/macos-unsigned-install-evidence.json`
+records this measurement and the fact that **browser-like user/VM first-launch
+verification is not yet measured**. A synthetic xattr in an existing profile is
+not a clean-user Gatekeeper claim. This optional unsigned procedure is not
+inserted silently into CI and does not claim system-wide changes, a Developer ID
+identity, stable macOS distribution, or a verified named Homebrew tap.
+
+发布物的 SHA-256 与 runner 上的独立 native 执行，并没有证明浏览器下载的
+可执行文件会被 Gatekeeper 接受。当前 macOS arm64 归档为 ad-hoc 签名、无 Team
+ID、没有已公证结果；不是已签名的 installer，`darwin-x64` 继续 pending。
+版本和摘要已测的未签名预发布安装流程见
+[`macos-unsigned-install.md`](macos-unsigned-install.md) 和对应的
+`runtime/rc2.2.2/macos-unsigned-install-evidence.json`。它明确记录只对已验证的单个二
+进制执行用户同意的 quarantine 解除，不将现有 profile 的 xattr 模拟当作
+隔离用户或 VM 的 Gatekeeper 首次启动认可，也不暗示 Developer ID、可信命名
+tap 或 Stable V1.0。
+
 Current RC2.2.2 native artifacts use MPL-2.0, matching the source's LICENSE.
 Signed tags/checksums, immutable releases, SBOM, and artifact attestation
 remain pending for Stable V1.0. The release-candidate workflow validates its

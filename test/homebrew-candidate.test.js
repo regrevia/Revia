@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { lstat, mkdir, mkdtemp, readFile, readlink, realpath, rm, rmdir, symlink } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readFile, readlink, realpath, rm, rmdir, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import test from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -22,10 +23,49 @@ function run(command, args, options = {}) {
   })
 }
 
+async function acquireSharedCellarLock() {
+  // Different Node suite processes have different test tap names, but Homebrew
+  // uses one global keg for a formula version. Serializing this fixture does
+  // not conceal stale taps: concurrent installation through separate names
+  // still fails precisely because it is unsafe to share this one cellar.
+  const lock = join(tmpdir(), 'revia-candidate-shared-cellar.lock')
+  const ownerPath = join(lock, 'owner')
+  const deadline = Date.now() + 165_000
+  for (;;) {
+    try {
+      await mkdir(lock)
+      await writeFile(ownerPath, String(process.pid))
+      return lock
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error
+      assert.ok(Date.now() < deadline, 'another candidate test still owns the shared Homebrew cellar')
+      const owner = await readFile(ownerPath, 'utf8').catch((readError) => {
+        assert.equal(readError.code, 'ENOENT')
+        return ''
+      })
+      if (/^\d+$/u.test(owner)) {
+        try {
+          process.kill(Number(owner), 0)
+        } catch (killError) {
+          assert.equal(killError.code, 'ESRCH')
+          // The previous owner exited without a finally cleanup. Only this
+          // lock directory, never an installed tap or keg, is reclaimed.
+          await rm(lock, { recursive: true, force: true })
+        }
+      }
+      await delay(50)
+    }
+  }
+}
+
 test('a local Homebrew formula installs and tests a tracked temporary native keg', {
   skip: available ? false : 'requires macOS arm64, Homebrew, Ruby, and the measured native binary',
-  timeout: 120_000,
+  timeout: 180_000,
 }, async (context) => {
+  const sharedCellarLock = await acquireSharedCellarLock()
+  context.after(async () => {
+    await rm(sharedCellarLock, { recursive: true, force: true })
+  })
   const temporary = await mkdtemp(join(tmpdir(), 'revia-homebrew-'))
   context.after(() => rm(temporary, { force: true, recursive: true }))
   const candidate = join(temporary, 'candidate')
@@ -84,12 +124,7 @@ test('a local Homebrew formula installs and tests a tracked temporary native keg
   const prefix = run('brew', ['--prefix'], { env: environment }).stdout.trim()
   const cellar = run('brew', ['--cellar'], { env: environment }).stdout.trim()
   const keg = join(cellar, 'revia', version)
-  try {
-    await lstat(keg)
-    assert.fail(`refusing to replace an existing keg: ${keg}`)
-  } catch (error) {
-    assert.equal(error.code, 'ENOENT')
-  }
+  await assert.rejects(lstat(keg), { code: 'ENOENT' })
   context.after(async () => {
     try {
       const resolved = await realpath(keg)
@@ -128,12 +163,7 @@ test('a local Homebrew formula installs and tests a tracked temporary native keg
   assert.equal(executed.status, 0, executed.stderr)
   assert.equal(JSON.parse(executed.stdout).program_stdout, 'Hello, World!\n')
   const prefixBinary = join(prefix, 'bin', 'revia')
-  try {
-    await lstat(prefixBinary)
-    assert.fail(`refusing to replace an existing launcher: ${prefixBinary}`)
-  } catch (error) {
-    assert.equal(error.code, 'ENOENT')
-  }
+  await assert.rejects(lstat(prefixBinary), { code: 'ENOENT' })
   const linked = run('brew', ['link', 'revia'], { cwd: temporary, env: environment })
   assert.equal(linked.status, 0, linked.stderr + linked.stdout)
   try {

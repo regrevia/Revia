@@ -685,6 +685,7 @@
     "test/llvm-aot-external-evidence.test.js",
     "test/load-time-authority.test.js",
     "test/loader-path-probe.test.js",
+    "test/macos-unsigned-install-evidence.test.js",
     "test/materialized-agent-project-run.test.js",
     "test/materialized-agent-project.test.js",
     "test/memory-adapter.test.js",
