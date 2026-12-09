@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: source-validation-${{ github.workflow }}-${{ github.ref }}
@@ -201,3 +202,32 @@ jobs:
           chmod 755 "$RUNNER_TEMP/downloaded/unpack/revia"
           "$RUNNER_TEMP/downloaded/unpack/revia" execute "$RUNNER_TEMP/downloaded/unpack/hello.re" \
             "sha256:$(printf '0%.0s' {1..64})"
+
+  macos-unsigned-first-launch:
+    name: First-launch the public unsigned archive in a disposable macOS VM
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      # A new macOS job receives a separate GitHub-hosted disposable VM. This
+      # measures the unsigned prerelease route against the public archive; it
+      # neither impersonates a browser nor tests a newly signed package.
+      - name: Measure quarantine launch and the scoped installation procedure
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/verify-macos-first-launch.py \
+            --release-root runtime/rc2.2.2 \
+            --hello examples/hello.re \
+            --out "$RUNNER_TEMP/revia-unsigned-first-launch" \
+            --github-hosted-vm
+      - name: Preserve the first-launch observation
+        if: always()
+        uses: actions/upload-artifact@65462800fd760344b1a7b4382951275a0abb4808 # v4
+        with:
+          name: macos-unsigned-first-launch
+          if-no-files-found: error
+          path: ${{ runner.temp }}/revia-unsigned-first-launch/observation.json
