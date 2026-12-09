@@ -25,6 +25,11 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          fetch-depth: 0
+          path: source-with-space
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.16.0'
 
       - name: Check Windows toolchain
         shell: pwsh
@@ -36,10 +41,23 @@ jobs:
           rustc --version
           cargo --version
 
-      - name: Build native release binary
+      - name: Bind source inputs before producing native evidence
+        shell: pwsh
+        working-directory: native
+        run: node ../scripts/record-release-build-inputs.js --root .. --rebuild
+      - name: Build native release binary bound to exact input bytes
         shell: pwsh
         working-directory: native
         run: cargo build --workspace --release --locked
+      - name: Finalize and check the native executable input record
+        shell: pwsh
+        working-directory: native
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node ../scripts/record-release-build-inputs.js --root ..
+          if ($LASTEXITCODE -ne 0) { throw "record finalize failed: $LASTEXITCODE" }
+          node ../scripts/record-release-build-inputs.js --root .. --check
+          if ($LASTEXITCODE -ne 0) { throw "record check failed: $LASTEXITCODE" }
 
       - name: Run bounded Windows loopback server smoke
         shell: pwsh
@@ -78,6 +96,27 @@ jobs:
         shell: pwsh
         working-directory: native
         run: cargo test --workspace --locked
+
+      - name: Execute focused node guards from the spaced checkout
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $report = Join-Path $env:RUNNER_TEMP 'windows-node-path-test.log'
+          & node --test test/project-template.test.js test/release-binary-state.test.js 2>&1 |
+            Tee-Object -FilePath $report
+          if ($LASTEXITCODE -ne 0) { throw "focused tests failed: $LASTEXITCODE" }
+          $text = [System.IO.File]::ReadAllText($report)
+          foreach ($expected in @('tests 15', 'pass 15', 'skipped 0')) {
+            if (-not $text.Contains($expected)) { throw "expected test population: $expected" }
+          }
+      - name: Preserve the focused execution report
+        if: always()
+        uses: actions/upload-artifact@65462800fd760344b1a7b4382951275a0abb4808 # v4
+        with:
+          name: windows-node-path-report
+          if-no-files-found: error
+          path: ${{ runner.temp }}/windows-node-path-test.log
+          retention-days: 7
 
       - name: Verify build target and record executable digest
         id: verify-executable
