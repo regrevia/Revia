@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
 const repository = new URL('../', import.meta.url)
 const record = JSON.parse(readFileSync(new URL('runtime/rc2.2.2/macos-unsigned-install-evidence.json', repository), 'utf8'))
 const nativeEvidence = JSON.parse(readFileSync(new URL('runtime/rc2.2.2/darwin-arm64-native-evidence.json', repository), 'utf8'))
+const firstLaunch = JSON.parse(readFileSync(new URL('runtime/rc2.2.2/macos-first-launch-evidence.json', repository), 'utf8'))
 const guide = readFileSync(new URL('docs/macos-unsigned-install.md', repository), 'utf8')
 
 test('Darwin target evidence binds installation compatibility and the observation', () => {
@@ -21,10 +23,12 @@ test('Darwin target evidence binds installation compatibility and the observatio
   )
   assert.equal(installation.documentation, record.procedure.documentation)
   assert.equal(installation.evidence, 'macos-unsigned-install-evidence.json')
-  for (const key of ['clean_user_profile_verified', 'disposable_vm_verified']) {
-    assert.equal(installation[key], false)
-    assert.equal(installation[key], record.isolation[key])
-  }
+  assert.equal(installation.clean_user_profile_verified, false)
+  assert.equal(record.isolation.clean_user_profile_verified, false)
+  assert.equal(installation.disposable_vm_verified, true)
+  assert.equal(firstLaunch.isolation.disposable_vm_verified, true)
+  assert.equal(firstLaunch.isolation.clean_user_profile_verified, false)
+  assert.equal(installation.first_launch_evidence, 'macos-first-launch-evidence.json')
 })
 
 test('the unsigned macOS observation binds actual bytes without overstating trust', () => {
@@ -47,6 +51,43 @@ test('the unsigned macOS observation binds actual bytes without overstating trus
   assert.match(record.archive_sha256, /^[0-9a-f]{64}$/u)
   assert.match(nativeEvidence.archive_sha256, new RegExp(`^${record.archive_sha256}$`, 'u'))
   assert.equal(record.binary_sha256, nativeEvidence.binary_sha256)
+})
+
+test('the hosted disposable-VM observation binds bytes, launch results, and isolation limits', () => {
+  assert.equal(firstLaunch.schema, 'revia.macos-first-launch-evidence@0.1.0')
+  assert.equal(firstLaunch.status, 'measured')
+  assert.equal(firstLaunch.target, nativeEvidence.target)
+  assert.equal(firstLaunch.release, `v${nativeEvidence.version}`)
+  assert.equal(firstLaunch.release_input.native_source_commit, nativeEvidence.source_commit)
+  assert.equal(firstLaunch.release_input.native_source_inventory_digest,
+    nativeEvidence.source_inventory_digest)
+  assert.equal(firstLaunch.release_input.archive_sha256,
+    nativeEvidence.archive_sha256)
+  assert.equal(firstLaunch.release_input.binary_sha256,
+    nativeEvidence.binary_sha256)
+  assert.equal(firstLaunch.release_input.hello_sha256,
+    createHash('sha256').update(readFileSync(new URL('examples/hello.re', repository))).digest('hex'))
+  assert.match(firstLaunch.isolation.workflow.run_url,
+    /^https:\/\/github\.com\/regrevia\/Revia\/actions\/runs\/\d+$/u)
+  assert.doesNotMatch(JSON.stringify(firstLaunch), /\/Users\/|\/home\/runner\//u)
+  assert.equal(firstLaunch.signature.signature_type, 'adhoc')
+  assert.equal(firstLaunch.signature.team_id, null)
+  assert.equal(firstLaunch.signature.notarization, 'pending')
+  assert.equal(firstLaunch.isolation.runner_environment, 'github-hosted')
+  assert.equal(firstLaunch.isolation.real_browser_download_verified, false)
+  assert.equal(firstLaunch.quarantine_read_back.kind,
+    'explicit-synthetic-not-a-browser-download')
+  assert.equal(firstLaunch.first_launch_after_quarantine.state,
+    'process-exit-zero')
+  assert.equal(firstLaunch.first_launch_after_quarantine.exit_code, 0)
+  assert.match(firstLaunch.first_launch_after_quarantine.stdout,
+    /^revia native /u)
+  assert.equal(firstLaunch.quarantine_removal.removed_from,
+    'unpacked/revia')
+  assert.equal(firstLaunch.quarantine_removal.recursive, false)
+  assert.equal(firstLaunch.quarantine_removal.system_policy_changed, false)
+  assert.equal(firstLaunch.scoped_procedure.version.exit_code, 0)
+  assert.equal(firstLaunch.scoped_procedure.hello_check_ok, true)
 })
 
 test('the unsigned install guide keeps the exact archive recipe and user limit', () => {

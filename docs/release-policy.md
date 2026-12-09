@@ -103,11 +103,18 @@ single-executable quarantine-removal procedure in
 the exact public archive on macOS 27.3. Its archive and executable digests
 matched the release records, and the subsequently executed version/check
 commands succeeded. `runtime/rc2.2.2/macos-unsigned-install-evidence.json`
-records this measurement and the fact that **browser-like user/VM first-launch
-verification is not yet measured**. A synthetic xattr in an existing profile is
-not a clean-user Gatekeeper claim. This optional unsigned procedure is not
-inserted silently into CI and does not claim system-wide changes, a Developer ID
-identity, stable macOS distribution, or a verified named Homebrew tap.
+records this local measurement. A separately preserved observation in
+`runtime/rc2.2.2/macos-first-launch-evidence.json` measures the same public
+archive and documented route on a **GitHub-hosted disposable macOS 15.8.2 arm64
+VM**. It records explicit quarantine read-back, the first direct process exit,
+the scoped removal, the resulting version and native Hello check, and its source
+revisions. The first direct start returned zero rather than a GUI refusal. This
+is still neither a real browser download nor a claim about a separate logged-in
+user account, universal Gatekeeper acceptance, Developer ID signing, or
+notarization. The procedure is restricted to the explicit manual-dispatch job,
+not silently inserted into ordinary CI. An additional macOS 27.3 existing-profile
+run exhibited direct-start timeouts, so no universal installation equivalence
+is asserted.
 
 发布物的 SHA-256 与 runner 上的独立 native 执行，并没有证明浏览器下载的
 可执行文件会被 Gatekeeper 接受。当前 macOS arm64 归档为 ad-hoc 签名、无 Team

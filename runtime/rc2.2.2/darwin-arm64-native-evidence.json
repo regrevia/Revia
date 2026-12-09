@@ -20,6 +20,7 @@
     "documentation": "docs/macos-unsigned-install.md",
     "evidence": "macos-unsigned-install-evidence.json",
     "clean_user_profile_verified": false,
-    "disposable_vm_verified": false
+    "disposable_vm_verified": true,
+    "first_launch_evidence": "macos-first-launch-evidence.json"
   }
 }

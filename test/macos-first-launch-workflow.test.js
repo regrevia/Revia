@@ -12,6 +12,10 @@ test('the first-launch workflow uses a separate disposable hosted VM, not every 
   assert.ok(workflow.includes('--github-hosted-vm'))
   assert.ok(workflow.includes('name: macos-unsigned-first-launch'))
   assert.ok(workflow.includes('observation.json'))
+  assert.match(workflow, /first_launch_only:\s*\n\s+description:[^\n]+\n\s+type: boolean\s*\n\s+default: false/u)
+  const ordinaryJobs = workflow.match(/if: github\.event_name != 'workflow_dispatch' \|\| inputs\.first_launch_only != true/gu)
+  assert.equal(ordinaryJobs.length, 3)
+  assert.match(workflow, /macos-unsigned-first-launch:[\s\S]*?if: github\.event_name == 'workflow_dispatch'/u)
 })
 
 test('the probe binds public bytes and changes only its own binary quarantine', () => {

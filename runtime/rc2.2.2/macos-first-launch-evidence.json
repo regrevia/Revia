@@ -1,0 +1,188 @@
+{
+  "schema": "revia.macos-first-launch-evidence@0.1.0",
+  "status": "measured",
+  "target": "darwin-arm64",
+  "first_launch_after_quarantine": {
+    "operation": "first-launch-after-quarantine",
+    "command": "revia --version",
+    "state": "process-exit-zero",
+    "exit_code": 0,
+    "stdout": "revia native 1.0.0-rc.2.2.2\n",
+    "stderr": ""
+  },
+  "scoped_procedure": {
+    "name": "scoped_procedure",
+    "state": "started",
+    "version": {
+      "operation": "scoped-version",
+      "command": "revia --version",
+      "state": "process-exit-zero",
+      "exit_code": 0,
+      "stdout": "revia native 1.0.0-rc.2.2.2\n",
+      "stderr": ""
+    },
+    "hello_check": {
+      "operation": "hello-check",
+      "command": "revia check hello.re",
+      "state": "process-exit-zero",
+      "exit_code": 0,
+      "stdout": "{\"capability_count\":1,\"discarded_values\":[{\"binding\":\"%printed\",\"branch\":\"ok\",\"carried\":false,\"line\":10,\"statement\":2,\"value_type\":\"unit\"},{\"binding\":\"%printed\",\"branch\":\"err\",\"carried\":false,\"line\":10,\"statement\":2,\"value_type\":\"io.write_error\"}],\"ok\":true,\"schema\":\"re.native-parser-result@0.2.0\",\"statement_count\":2,\"token_count\":44,\"unit\":\"@hello\"}\n",
+      "stderr": ""
+    },
+    "hello_check_ok": true
+  },
+  "isolation": {
+    "name": "isolation",
+    "state": "started",
+    "kind": "provider-classified-github-hosted-disposable-macos-vm",
+    "disposable_vm_verified": true,
+    "clean_user_profile_verified": false,
+    "real_browser_download_verified": false,
+    "provider_documentation": "https://docs.github.com/en/actions/concepts/runners/about-github-hosted-runners",
+    "runner_environment": "github-hosted",
+    "runner_image_os": "macos15",
+    "workflow": {
+      "run_url": "https://github.com/regrevia/Revia/actions/runs/48229006058",
+      "run_attempt": "1",
+      "verification_revision": "690753b555f98e7783f303d300d9fcaa9f36e6d7",
+      "verification_ref": "ci/macos-first-launch-r52"
+    },
+    "claim_boundary": "The provider classifies each standard hosted runner as a fresh VM. This is not a real browser or another clean user account."
+  },
+  "notarized_install_claimed": false,
+  "completed_phases": [
+    "isolation",
+    "policy_preflight",
+    "release_input",
+    "public_download",
+    "signature",
+    "quarantine_read_back",
+    "scoped_procedure",
+    "quarantine_removal"
+  ],
+  "policy_preflight": {
+    "name": "policy_preflight",
+    "state": "started",
+    "system_policy_changed": false,
+    "gatekeeper_master_status": {
+      "operation": "assessment-status",
+      "command": "spctl --status",
+      "state": "process-exit-zero",
+      "exit_code": 0,
+      "stdout": "assessments enabled\n",
+      "stderr": "",
+      "observed_policy": "enabled"
+    }
+  },
+  "os_version": "15.8.2",
+  "release_input": {
+    "name": "release_input",
+    "state": "started",
+    "url": "https://github.com/regrevia/Revia/releases/download/v1.0.0-rc.2.2.2/revia-1.0.0-rc.2.2.2-darwin-arm64.tar.gz",
+    "version": "1.0.0-rc.2.2.2",
+    "release": "v1.0.0-rc.2.2.2",
+    "archive_sha256": "e5cabffb0d6fa0376103632d3e0bd91efb71ce18ea636941aaffa0958af11d5b",
+    "binary_sha256": "8619a600d70ff62792aa8b4ba3c1dbf84cbcfa4eff378349b21e50a7a31e7521",
+    "native_source_commit": "96ca3671ca9eea0d93cd11dc79ff16376a2eacaa",
+    "native_source_inventory_digest": "sha256:20458c2146995e4f84b3db35e7b7ccbcfeeca5a287e240aeb34575799716ef53",
+    "release_record_sha256": "a1f91d3a1937cb7baa6d197f447e6967f8084a39b3e043737862026ffc6d8c7d",
+    "hello_sha256": "78bc76172bcea28ebbe8568e21ef3f5fb92c687fc62588c4aeb4b92f4d24b61b"
+  },
+  "public_download": {
+    "name": "public_download",
+    "state": "digest-verified",
+    "download_bytes": 1673095,
+    "actual_sha256": "e5cabffb0d6fa0376103632d3e0bd91efb71ce18ea636941aaffa0958af11d5b"
+  },
+  "signature": {
+    "name": "signature",
+    "state": "started",
+    "signature_type": "adhoc",
+    "team_id": null,
+    "notarization": "pending",
+    "signature_inspection": {
+      "operation": "signature-inspection",
+      "command": "codesign -dv --verbose=2 revia",
+      "state": "process-exit-zero",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "Executable=<output>/revia\nIdentifier=revia\nFormat=Mach-O thin (arm64)\nCodeDirectory v=20400 size=35336 flags=0x20002(adhoc,linker-signed) hashes=1101+0 location=embedded\nSignature=adhoc\nInfo.plist=not bound\nTeamIdentifier=not set\nSealed Resources=none\nInternal requirements=none\n"
+    },
+    "gatekeeper_default_assessment": {
+      "operation": "gatekeeper-assessment",
+      "command": "spctl -a -vv -t execute revia",
+      "state": "process-exit-nonzero",
+      "exit_code": 3,
+      "stdout": "",
+      "stderr": "<output>/revia: rejected\n"
+    },
+    "claim_boundary": "spctl default rejection is separate from direct-spawn behavior and from UI consent."
+  },
+  "quarantine_read_back": {
+    "name": "quarantine_read_back",
+    "state": "started",
+    "kind": "explicit-synthetic-not-a-browser-download",
+    "archive": {
+      "mark": "0081;69400000;ReviaCI;https://github.com/regrevia/Revia/releases",
+      "set": {
+        "operation": "set-archive-quarantine",
+        "command": "xattr -w com.apple.quarantine archive",
+        "state": "process-exit-zero",
+        "exit_code": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "read_back": {
+        "operation": "read-archive-quarantine",
+        "command": "xattr -p com.apple.quarantine archive",
+        "state": "process-exit-zero",
+        "exit_code": 0,
+        "stdout": "0081;69400000;ReviaCI;https://github.com/regrevia/Revia/releases\n",
+        "stderr": ""
+      }
+    },
+    "binary": {
+      "mark": "0081;69400000;ReviaCI;https://github.com/regrevia/Revia/releases",
+      "set": {
+        "operation": "set-binary-quarantine",
+        "command": "xattr -w com.apple.quarantine binary",
+        "state": "process-exit-zero",
+        "exit_code": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "read_back": {
+        "operation": "read-binary-quarantine",
+        "command": "xattr -p com.apple.quarantine binary",
+        "state": "process-exit-zero",
+        "exit_code": 0,
+        "stdout": "0081;69400000;ReviaCI;https://github.com/regrevia/Revia/releases\n",
+        "stderr": ""
+      }
+    }
+  },
+  "quarantine_removal": {
+    "name": "quarantine_removal",
+    "state": "started",
+    "recursive": false,
+    "removed_from": "unpacked/revia",
+    "system_policy_changed": false,
+    "removal": {
+      "operation": "removal",
+      "command": "xattr -d com.apple.quarantine revia",
+      "state": "process-exit-zero",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    "absence": {
+      "operation": "absence",
+      "command": "xattr -p com.apple.quarantine revia",
+      "state": "process-exit-nonzero",
+      "exit_code": 1,
+      "stdout": "",
+      "stderr": "xattr: <output>/revia: No such xattr: com.apple.quarantine\n"
+    }
+  },
+  "verification_scope": "Unchanged public unsigned archive and its documented single-file procedure only; no newly signed distribution."
+}

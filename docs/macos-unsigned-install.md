@@ -81,12 +81,41 @@ returned exit `0` and `check` returned `ok:true` after removal. The immediate
 profile; this is explicitly **not evidence of a clean-user Gatekeeper rejection
 trial** or of a blocker dialog being bypassed automatically.
 
-No disposable profile or VM was available for this probe. Consequently, the
-clean-user-profile, disposable-VM, and real-browser-download verification were
-not collected and are recorded as pending. An isolated first-launch measurement
-requires a new macOS login context or VM; the existing-profile result does not
-substitute for it. If Gatekeeper denies access, record it as denied rather than
-automatically overriding the user's decision.
+The local existing-profile probe alone could not establish a disposable VM.
+A separate, explicitly dispatched **GitHub-hosted disposable VM** running macOS
+**15.8.2 arm64** then ran the same public archive and documented procedure:
+[the disposable-VM job](https://github.com/regrevia/Revia/actions/runs/48229006058/job/148047802793),
+[complete observation](../runtime/rc2.2.2/macos-first-launch-evidence.json).
+The helper checked `RUNNER_ENVIRONMENT=github-hosted`, `RUNNER_ARCH=ARM64`, and
+its macOS runner before the observation. The provider classifies ordinary
+GitHub-hosted runners as new VMs; this isolated-job observation is kept
+separate from the earlier local probe and from a newly logged-in user claim.
+
+In this real hosted VM, archive and binary digests matched, direct
+`spctl -a -vv -t execute` still rejected the ad-hoc executable, and synthetic
+archive/binary quarantine metadata was read back. Executing
+`./revia --version` after that marking returned `revia native 1.0.0-rc.2.2.2`
+with exit `0`. The scoped `xattr -d com.apple.quarantine ./revia` then removed
+the attribute on exactly the unpacked executable, verified its absence, and
+returned that version plus `check hello.re` with `ok:true`, both with exits
+zero. Thus, on this VM, the first direct process start was allowed despite the
+metadata; there was **no observed Gatekeeper block to bypass**. The
+`spctl --status` check was enabled, not switched off, and no UI approval was
+simulated. This observation is neither a real browser download nor a claim
+about a different user account, every macOS release, a Developer ID signed
+package, or notarization.
+
+The relevant mechanical check is `scripts/verify-macos-first-launch.py`; its
+ordinary PR push does not perform this procedure. The new job is derived by
+explicit manual dispatch only; `first_launch_only=true` permits a bounded replay
+without presenting that replay as the ordinary full-source matrix. The default
+input remains false and ordinary push/PR checks retain every source job. Initial field capture and output records are
+preserved before failures; timeouts and failed direct starts are recorded
+without automatically assigning them a Gatekeeper UI cause. The machine check
+and artifact are observational, not a new public package. A separate macOS
+27.3 existing-profile probe saw direct-start timeouts rather than a successful
+execution; that divergent observation is a remaining boundary, not renamed
+as a universally matching installation result.
 
 `darwin-arm64` remains measured-native only in the combination of the named RC
 archive, digest, execution path, and now the explicitly unsigned install route

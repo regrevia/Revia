@@ -167,6 +167,8 @@ def main():
         record_bytes = input_path.read_bytes()
         release = json.loads(record_bytes)
         version = release['version']
+        result['version'] = version
+        result['release'] = f'v{version}'
         expect(release['target'] == 'darwin-arm64', 'wrong release target')
         expect(release['status'] == 'measured-native', 'wrong release status')
         expected_archive = release['archive_sha256'].removeprefix('sha256:')
