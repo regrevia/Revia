@@ -42,9 +42,9 @@
     "runner_environment": "github-hosted",
     "runner_image_os": "macos15",
     "workflow": {
-      "run_url": "https://github.com/regrevia/Revia/actions/runs/48229006058",
+      "run_url": "https://github.com/regrevia/Revia/actions/runs/48230108265",
       "run_attempt": "1",
-      "verification_revision": "690753b555f98e7783f303d300d9fcaa9f36e6d7",
+      "verification_revision": "3767f631fbf3df765674de9b1f2810f89affed5e",
       "verification_ref": "ci/macos-first-launch-r52"
     },
     "claim_boundary": "The provider classifies each standard hosted runner as a fresh VM. This is not a real browser or another clean user account."
@@ -85,9 +85,11 @@
     "binary_sha256": "8619a600d70ff62792aa8b4ba3c1dbf84cbcfa4eff378349b21e50a7a31e7521",
     "native_source_commit": "96ca3671ca9eea0d93cd11dc79ff16376a2eacaa",
     "native_source_inventory_digest": "sha256:20458c2146995e4f84b3db35e7b7ccbcfeeca5a287e240aeb34575799716ef53",
-    "release_record_sha256": "a1f91d3a1937cb7baa6d197f447e6967f8084a39b3e043737862026ffc6d8c7d",
+    "release_record_sha256": "5723c2bb79a4bdbe57c18719743017ae60cbafd24e9da1bd91d23d4f22b77b27",
     "hello_sha256": "78bc76172bcea28ebbe8568e21ef3f5fb92c687fc62588c4aeb4b92f4d24b61b"
   },
+  "version": "1.0.0-rc.2.2.2",
+  "release": "v1.0.0-rc.2.2.2",
   "public_download": {
     "name": "public_download",
     "state": "digest-verified",

@@ -84,7 +84,7 @@ trial** or of a blocker dialog being bypassed automatically.
 The local existing-profile probe alone could not establish a disposable VM.
 A separate, explicitly dispatched **GitHub-hosted disposable VM** running macOS
 **15.8.2 arm64** then ran the same public archive and documented procedure:
-[the disposable-VM job](https://github.com/regrevia/Revia/actions/runs/48229006058/job/148047802793),
+[the disposable-VM job](https://github.com/regrevia/Revia/actions/runs/48230108265/job/148051528422),
 [complete observation](../runtime/rc2.2.2/macos-first-launch-evidence.json).
 The helper checked `RUNNER_ENVIRONMENT=github-hosted`, `RUNNER_ARCH=ARM64`, and
 its macOS runner before the observation. The provider classifies ordinary
