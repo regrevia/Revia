@@ -1,0 +1,482 @@
+{
+  "schema": "revia.declared-capability-evidence@0.1.0",
+  "version": "0.1.0",
+  "status": "measured",
+  "source_revision": "22508e9dd21c41b96abfdbb687c8ef42db3452c0",
+  "target": "darwin-arm64",
+  "measurement": {
+    "executable": "native-target-release",
+    "source": "declared-capability-execution-corpus.json",
+    "corpus_sha256": "bc86e9fbb2391b843034f8d4a1368cf43a90cd9fb1d2f1f61697561b83737487",
+    "native_executable_sha256": "e2531446fdce38a36248e6e5aefb58829c96b3e87d8bb4630ddf636f5d6c8794",
+    "input_digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "build_input_state": "build-input-matches",
+    "invocation_values": false
+  },
+  "limits": [
+    "CLI process exits, result documents, and invocation records only; value correctness remains at named adapter tests.",
+    "A declaration is not an implementation or a grant. All three are required.",
+    "This is not a Node execution claim, production readiness, stable V1.0, or cross-platform equivalence."
+  ],
+  "cases": [
+    {
+      "id": "granted-concat-runs",
+      "catches": "A granted, implemented declared member reaching the host and answering ok: any regression in policy binding, member dispatch or the ok branch turns a successful run into an exit-65 diagnostic.",
+      "input": {
+        "registry_sha256": "ed15ecaa5d98a29c28c51ded4e29d44faf2ee8e32c3c7dfdb6124964a82d6c76",
+        "program_sha256": "6daa7786e269cde776d3c1fc209132c1c0da25651412d8d36b3c2542ce3e1524",
+        "policy": {
+          "sha256": "ee41018bf53b9d0d1ce1dc8f53fcc974929981e5a54c4bdf26738eeab850804f"
+        },
+        "command": [
+          "revia",
+          "execute",
+          "--schema-registry",
+          "registry.json",
+          "--capability-policy",
+          "policy.json",
+          "program.re",
+          "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        ]
+      },
+      "actual": {
+        "exit_code": 0,
+        "stdout": "{\"artifact_digest\":\"sha256:7d5368b020ab19927f6ae9a3cf77c15de5b00ee6c37499e2280fbaed0669fdcf\",\"executor\":\"re.native-vm@0.1.0\",\"graph_revision\":\"sha256:fe60f8670d9deacbaf7f5bdc7f675f43f4e2ed233da3f43971af41dec5faf470\",\"host_profile\":\"re.native-server-host@0.1.0\",\"input_digest\":\"sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"invocations\":[{\"instance\":\"@strings\",\"invocation_id\":\"aaaaaadaaaaaaaaaaaaaaaaaaa\",\"member\":\"concat\",\"outcome\":\"ok\"}],\"ok\":true,\"outcome\":{\"code\":0,\"type\":\"process.status\"},\"profile\":\"re.native-vm@0.1.0\",\"program_stdout\":\"\",\"receipt_digest\":\"sha256:71462bc5c8b36df1b258562f514a11b270d1ef1f6b5cc32be31b4cfaa90146ca\",\"schema\":\"re.native-host-execution-result@0.1.0\",\"trace\":[{\"operation\":\"invoke-capability\",\"pc\":0},{\"operation\":\"branch-result\",\"pc\":1},{\"operation\":\"return-status\",\"pc\":2}]}\n",
+        "stderr": "",
+        "invocation_count": 1
+      },
+      "exit_code": true,
+      "schema": true,
+      "fragments": true,
+      "other_channel_policy_error_absent": true,
+      "silent_channel": true,
+      "matched": true
+    },
+    {
+      "id": "granted-scalar-count-runs",
+      "catches": "The second member of the same family runs under the same grant: a dispatcher keyed only to the first member name would fail this case.",
+      "input": {
+        "registry_sha256": "ed15ecaa5d98a29c28c51ded4e29d44faf2ee8e32c3c7dfdb6124964a82d6c76",
+        "program_sha256": "2e6f7d706db140becbfdea5481bb00db075c1e6ab126aadc42a35028189a1c24",
+        "policy": {
+          "sha256": "ee41018bf53b9d0d1ce1dc8f53fcc974929981e5a54c4bdf26738eeab850804f"
+        },
+        "command": [
+          "revia",
+          "execute",
+          "--schema-registry",
+          "registry.json",
+          "--capability-policy",
+          "policy.json",
+          "program.re",
+          "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        ]
+      },
+      "actual": {
+        "exit_code": 0,
+        "stdout": "{\"artifact_digest\":\"sha256:560a5a8a5d731225f696862f119cec0d115d4d592affa4b746abb142cf1e4bc3\",\"executor\":\"re.native-vm@0.1.0\",\"graph_revision\":\"sha256:145170604510d83636e651ddaef60b4144c195423d522b7399edc78e0fa4b797\",\"host_profile\":\"re.native-server-host@0.1.0\",\"input_digest\":\"sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"invocations\":[{\"instance\":\"@strings\",\"invocation_id\":\"aaaaaadaaaaaaaaaaaaaaaaaaa\",\"member\":\"scalar_count\",\"outcome\":\"ok\"}],\"ok\":true,\"outcome\":{\"code\":0,\"type\":\"process.status\"},\"profile\":\"re.native-vm@0.1.0\",\"program_stdout\":\"\",\"receipt_digest\":\"sha256:bf49c3c557285240cec59f77e0d4f6119e72c63d76ed7ad875437431ade8221c\",\"schema\":\"re.native-host-execution-result@0.1.0\",\"trace\":[{\"operation\":\"invoke-capability\",\"pc\":0},{\"operation\":\"branch-result\",\"pc\":1},{\"operation\":\"return-status\",\"pc\":2}]}\n",
+        "stderr": "",
+        "invocation_count": 1
+      },
+      "exit_code": true,
+      "schema": true,
+      "fragments": true,
+      "other_channel_policy_error_absent": true,
+      "silent_channel": true,
+      "matched": true
+    },
+    {
+      "id": "policy-absent",
+      "catches": "Dropping `--capability-policy` must fail closed before a host is built: a build that silently falls back to deny_all or to allow_all would show a different exit or a missing diagnostic.",
+      "input": {
+        "registry_sha256": "ed15ecaa5d98a29c28c51ded4e29d44faf2ee8e32c3c7dfdb6124964a82d6c76",
+        "program_sha256": "6daa7786e269cde776d3c1fc209132c1c0da25651412d8d36b3c2542ce3e1524",
+        "policy": null,
+        "command": [
+          "revia",
+          "execute",
+          "--schema-registry",
+          "registry.json",
+          "program.re",
+          "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        ]
+      },
+      "actual": {
+        "exit_code": 65,
+        "stdout": "",
+        "stderr": "{\"diagnostics\":[{\"code\":\"native-host-capability-policy-missing\"}],\"ok\":false,\"schema\":\"re.native-host-execution-result@0.1.0\"}\n",
+        "invocation_count": null
+      },
+      "exit_code": true,
+      "schema": true,
+      "fragments": true,
+      "other_channel_policy_error_absent": true,
+      "silent_channel": true,
+      "matched": true
+    },
+    {
+      "id": "policy-not-json",
+      "catches": "A policy file that is not JSON must be refused, never ignored: a reader that treats a parse failure as an empty grant list would run the program.",
+      "input": {
+        "registry_sha256": "ed15ecaa5d98a29c28c51ded4e29d44faf2ee8e32c3c7dfdb6124964a82d6c76",
+        "program_sha256": "6daa7786e269cde776d3c1fc209132c1c0da25651412d8d36b3c2542ce3e1524",
+        "policy": {
+          "sha256": "5d2f9a2d1fed2742c527f2ebe668b6c98ab1fba3caf8d4148f81716493b1e72d"
+        },
+        "command": [
+          "revia",
+          "execute",
+          "--schema-registry",
+          "registry.json",
+          "--capability-policy",
+          "policy.json",
+          "program.re",
+          "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        ]
+      },
+      "actual": {
+        "exit_code": 65,
+        "stdout": "",
+        "stderr": "{\"diagnostics\":[{\"code\":\"native-capability-policy-invalid:not-json\"}],\"ok\":false,\"schema\":\"re.native-host-execution-result@0.1.0\"}\n",
+        "invocation_count": null
+      },
+      "exit_code": true,
+      "schema": true,
+      "fragments": true,
+      "other_channel_policy_error_absent": true,
+      "silent_channel": true,
+      "matched": true
+    },
+    {
+      "id": "policy-grants-unimplemented-member",
+      "catches": "A policy may authorize only members the toolchain serves: granting demo.echo@0.1.0.say must be refused at binding, not accepted and then answered by nobody.",
+      "input": {
+        "registry_sha256": "ed15ecaa5d98a29c28c51ded4e29d44faf2ee8e32c3c7dfdb6124964a82d6c76",
+        "program_sha256": "6daa7786e269cde776d3c1fc209132c1c0da25651412d8d36b3c2542ce3e1524",
+        "policy": {
+          "sha256": "a369af5030a67760063d5c9474ae0839741eb5be7c3029a0af1b9caf7f0d1414"
+        },
+        "command": [
+          "revia",
+          "execute",
+          "--schema-registry",
+          "registry.json",
+          "--capability-policy",
+          "policy.json",
+          "program.re",
+          "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        ]
+      },
+      "actual": {
+        "exit_code": 65,
+        "stdout": "",
+        "stderr": "{\"diagnostics\":[{\"code\":\"native-host-capability-policy-not-served:demo.echo@0.1.0.say\"}],\"ok\":false,\"schema\":\"re.native-host-execution-result@0.1.0\"}\n",
+        "invocation_count": null
+      },
+      "exit_code": true,
+      "schema": true,
+      "fragments": true,
+      "other_channel_policy_error_absent": true,
+      "silent_channel": true,
+      "matched": true
+    },
+    {
+      "id": "granted-member-denies-sibling",
+      "catches": "A grant is per member, not per family: granting scalar_count must not authorize concat, and the refusal must reach the adapter (exit 65, capability failure).",
+      "input": {
+        "registry_sha256": "ed15ecaa5d98a29c28c51ded4e29d44faf2ee8e32c3c7dfdb6124964a82d6c76",
+        "program_sha256": "6daa7786e269cde776d3c1fc209132c1c0da25651412d8d36b3c2542ce3e1524",
+        "policy": {
+          "sha256": "3d628086894c7afe8279c8118b133af14236c3a5c42937e956447f68f0afdbfe"
+        },
+        "command": [
+          "revia",
+          "execute",
+          "--schema-registry",
+          "registry.json",
+          "--capability-policy",
+          "policy.json",
+          "program.re",
+          "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        ]
+      },
+      "actual": {
+        "exit_code": 65,
+        "stdout": "",
+        "stderr": "{\"diagnostics\":[{\"code\":\"native-vm-capability-failed\"}],\"ok\":false,\"schema\":\"re.native-host-execution-result@0.1.0\"}\n",
+        "invocation_count": null
+      },
+      "exit_code": true,
+      "schema": true,
+      "fragments": true,
+      "other_channel_policy_error_absent": true,
+      "silent_channel": true,
+      "matched": true
+    },
+    {
+      "id": "unknown-capability-member",
+      "catches": "A member the registry does not declare must be rejected at graph check: a checker that trusts the call spelling over the declaration would let an unknown name reach the host.",
+      "input": {
+        "registry_sha256": "ed15ecaa5d98a29c28c51ded4e29d44faf2ee8e32c3c7dfdb6124964a82d6c76",
+        "program_sha256": "9df43bc8f45da63d79aa46a4c780d01efa5c05bcd1ae0d3432005506bb1cff4b",
+        "policy": {
+          "sha256": "ee41018bf53b9d0d1ce1dc8f53fcc974929981e5a54c4bdf26738eeab850804f"
+        },
+        "command": [
+          "revia",
+          "execute",
+          "--schema-registry",
+          "registry.json",
+          "--capability-policy",
+          "policy.json",
+          "program.re",
+          "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        ]
+      },
+      "actual": {
+        "exit_code": 65,
+        "stdout": "{\"diagnostics\":[{\"code\":\"unknown-capability-member\"}],\"ok\":false,\"schema\":\"re.native-graph-result@0.1.0\"}\n",
+        "stderr": "",
+        "invocation_count": null
+      },
+      "exit_code": true,
+      "schema": true,
+      "fragments": true,
+      "other_channel_policy_error_absent": true,
+      "silent_channel": true,
+      "matched": true
+    },
+    {
+      "id": "unknown-argument",
+      "catches": "An argument the declaration does not name must be rejected, never dropped: a decoder that ignores extra named arguments would still run the call.",
+      "input": {
+        "registry_sha256": "ed15ecaa5d98a29c28c51ded4e29d44faf2ee8e32c3c7dfdb6124964a82d6c76",
+        "program_sha256": "08ddeec48bce2b58fcc56f11dbb9cf4da6843378f3fd1d34dd07ba6e1f5a9263",
+        "policy": {
+          "sha256": "ee41018bf53b9d0d1ce1dc8f53fcc974929981e5a54c4bdf26738eeab850804f"
+        },
+        "command": [
+          "revia",
+          "execute",
+          "--schema-registry",
+          "registry.json",
+          "--capability-policy",
+          "policy.json",
+          "program.re",
+          "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        ]
+      },
+      "actual": {
+        "exit_code": 65,
+        "stdout": "{\"diagnostics\":[{\"code\":\"unknown-argument\"}],\"ok\":false,\"schema\":\"re.native-graph-result@0.1.0\"}\n",
+        "stderr": "",
+        "invocation_count": null
+      },
+      "exit_code": true,
+      "schema": true,
+      "fragments": true,
+      "other_channel_policy_error_absent": true,
+      "silent_channel": true,
+      "matched": true
+    },
+    {
+      "id": "argument-count-mismatch",
+      "catches": "Passing fewer arguments than the declaration requires must be rejected before the host, not filled in with defaults the declaration never stated.",
+      "input": {
+        "registry_sha256": "ed15ecaa5d98a29c28c51ded4e29d44faf2ee8e32c3c7dfdb6124964a82d6c76",
+        "program_sha256": "701bf122700f7471b457613e5505173bd42ae7f90e16e670d963d7d5c5f9cf78",
+        "policy": {
+          "sha256": "ee41018bf53b9d0d1ce1dc8f53fcc974929981e5a54c4bdf26738eeab850804f"
+        },
+        "command": [
+          "revia",
+          "execute",
+          "--schema-registry",
+          "registry.json",
+          "--capability-policy",
+          "policy.json",
+          "program.re",
+          "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        ]
+      },
+      "actual": {
+        "exit_code": 65,
+        "stdout": "{\"diagnostics\":[{\"code\":\"argument-count-mismatch\"}],\"ok\":false,\"schema\":\"re.native-graph-result@0.1.0\"}\n",
+        "stderr": "",
+        "invocation_count": null
+      },
+      "exit_code": true,
+      "schema": true,
+      "fragments": true,
+      "other_channel_policy_error_absent": true,
+      "silent_channel": true,
+      "matched": true
+    },
+    {
+      "id": "literal-type-mismatch",
+      "catches": "A well-formed literal of the wrong declared type must be rejected at graph check and the diagnostic must name both types: a checker that only compares arity would pass this program to the host.",
+      "input": {
+        "registry_sha256": "3178d367f1ff0b70ffd557efdd60abe046787ac827da6739c284cd30a3522b22",
+        "program_sha256": "6daa7786e269cde776d3c1fc209132c1c0da25651412d8d36b3c2542ce3e1524",
+        "policy": {
+          "sha256": "ee41018bf53b9d0d1ce1dc8f53fcc974929981e5a54c4bdf26738eeab850804f"
+        },
+        "command": [
+          "revia",
+          "execute",
+          "--schema-registry",
+          "registry.json",
+          "--capability-policy",
+          "policy.json",
+          "program.re",
+          "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        ]
+      },
+      "actual": {
+        "exit_code": 65,
+        "stdout": "{\"diagnostics\":[{\"code\":\"literal-type-mismatch\",\"actual\":\"text.utf8\",\"expected\":\"number.i64\"}],\"ok\":false,\"schema\":\"re.native-graph-result@0.1.0\"}\n",
+        "stderr": "",
+        "invocation_count": null
+      },
+      "exit_code": true,
+      "schema": true,
+      "fragments": true,
+      "other_channel_policy_error_absent": true,
+      "silent_channel": true,
+      "matched": true
+    },
+    {
+      "id": "host-fault-output-limit",
+      "catches": "A host refusal after dispatch reaches the VM: the two 40,000-byte arguments exceed the 65,536-byte declared text budget, so the run must end 65 with a capability fault rather than a status 0.",
+      "input": {
+        "registry_sha256": "ed15ecaa5d98a29c28c51ded4e29d44faf2ee8e32c3c7dfdb6124964a82d6c76",
+        "program_sha256": "5ee5cbe877f57fdaa95ade08509146ec8aeaac254e39e2aec50e4f6761bbc9c7",
+        "policy": {
+          "sha256": "ee41018bf53b9d0d1ce1dc8f53fcc974929981e5a54c4bdf26738eeab850804f"
+        },
+        "command": [
+          "revia",
+          "execute",
+          "--schema-registry",
+          "registry.json",
+          "--capability-policy",
+          "policy.json",
+          "program.re",
+          "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        ]
+      },
+      "actual": {
+        "exit_code": 65,
+        "stdout": "",
+        "stderr": "{\"diagnostics\":[{\"code\":\"native-vm-capability-fault\"}],\"ok\":false,\"schema\":\"re.native-host-execution-result@0.1.0\"}\n",
+        "invocation_count": null
+      },
+      "exit_code": true,
+      "schema": true,
+      "fragments": true,
+      "other_channel_policy_error_absent": true,
+      "silent_channel": true,
+      "matched": true
+    },
+    {
+      "id": "registry-schema-mismatch",
+      "catches": "A registry artifact carrying another schema identifier must be refused as a registry error: accepting it would let an unrelated document define host members.",
+      "input": {
+        "registry_sha256": "fff65cbaa5333cc936279eef7bba7033dcea376b2411fbb8ee7b13d4fd49e218",
+        "program_sha256": "6daa7786e269cde776d3c1fc209132c1c0da25651412d8d36b3c2542ce3e1524",
+        "policy": {
+          "sha256": "ee41018bf53b9d0d1ce1dc8f53fcc974929981e5a54c4bdf26738eeab850804f"
+        },
+        "command": [
+          "revia",
+          "execute",
+          "--schema-registry",
+          "registry.json",
+          "--capability-policy",
+          "policy.json",
+          "program.re",
+          "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        ]
+      },
+      "actual": {
+        "exit_code": 65,
+        "stdout": "{\"diagnostics\":[{\"code\":\"declared-schema-registry-invalid\",\"actual\":\"schema\"}],\"ok\":false,\"schema\":\"re.native-graph-result@0.1.0\"}\n",
+        "stderr": "",
+        "invocation_count": null
+      },
+      "exit_code": true,
+      "schema": true,
+      "fragments": true,
+      "other_channel_policy_error_absent": true,
+      "silent_channel": true,
+      "matched": true
+    },
+    {
+      "id": "unused-error-family",
+      "catches": "A registry may not carry an error family that no member names: the round trip from declaration to host shape must not depend on an entry nothing references, so a reader that keeps unused types would doctor host capability from an unreachable table.",
+      "input": {
+        "registry_sha256": "fd8d4bb8ba3f6e4f91b9df691fe0cb552fd6af99fa849de53fc085211bec08ea",
+        "program_sha256": "6daa7786e269cde776d3c1fc209132c1c0da25651412d8d36b3c2542ce3e1524",
+        "policy": {
+          "sha256": "45ff8a10b09fe255e5f069b5662237dea4be54c6bef4399abb57faf39b6fb6c6"
+        },
+        "command": [
+          "revia",
+          "execute",
+          "--schema-registry",
+          "registry.json",
+          "--capability-policy",
+          "policy.json",
+          "program.re",
+          "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        ]
+      },
+      "actual": {
+        "exit_code": 65,
+        "stdout": "{\"diagnostics\":[{\"code\":\"declared-schema-registry-invalid\",\"actual\":\"definitions[0].types[text.error]\"}],\"ok\":false,\"schema\":\"re.native-graph-result@0.1.0\"}\n",
+        "stderr": "",
+        "invocation_count": null
+      },
+      "exit_code": true,
+      "schema": true,
+      "fragments": true,
+      "other_channel_policy_error_absent": true,
+      "silent_channel": true,
+      "matched": true
+    },
+    {
+      "id": "duplicate-declaration",
+      "catches": "Two declarations of the same reference must be refused, not merged or decided by order: a reader that silently keeps the last one would make host shape depend on document order.",
+      "input": {
+        "registry_sha256": "22cfb326658964764e7135a47407007683b22cef2c110caa9565b9721e55a907",
+        "program_sha256": "6daa7786e269cde776d3c1fc209132c1c0da25651412d8d36b3c2542ce3e1524",
+        "policy": {
+          "sha256": "ee41018bf53b9d0d1ce1dc8f53fcc974929981e5a54c4bdf26738eeab850804f"
+        },
+        "command": [
+          "revia",
+          "execute",
+          "--schema-registry",
+          "registry.json",
+          "--capability-policy",
+          "policy.json",
+          "program.re",
+          "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        ]
+      },
+      "actual": {
+        "exit_code": 65,
+        "stdout": "{\"diagnostics\":[{\"code\":\"declared-schema-invalid\",\"actual\":\"revia.strings@0.1.0\"}],\"ok\":false,\"schema\":\"re.native-graph-result@0.1.0\"}\n",
+        "stderr": "",
+        "invocation_count": null
+      },
+      "exit_code": true,
+      "schema": true,
+      "fragments": true,
+      "other_channel_policy_error_absent": true,
+      "silent_channel": true,
+      "matched": true
+    }
+  ],
+  "matched": true
+}

@@ -95,7 +95,8 @@ under [`doc/`](../doc/).
 - [`vm-failure-diagnostics.md`](work-packages/vm-failure-diagnostics.md) — the
   `native-vm-capability-failed` compatibility decision
 - [`declared-capability-execution.md`](work-packages/declared-capability-execution.md)
-  — reserved evidence product, no claims yet
+  — the bounded native CLI execution observation, its byte provenance, and its
+  distinct value-level and distribution limits
 
 A record under `work-packages/` states what was measured and what is still
 scheduled. It is not a second specification: the contract is the page it

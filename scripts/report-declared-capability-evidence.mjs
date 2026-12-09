@@ -180,6 +180,7 @@ export function measureEvidence(root, outputPath) {
   const parent = dirname(outputPath)
   mkdirSync(parent, { recursive: true })
   writeFileSync(outputPath, `${JSON.stringify(report, null, 2)}\n`, { flag: 'wx' })
+  assert.equal(actual.matched, true, 'corpus-execution-expectation-mismatch')
   return report
 }
 
