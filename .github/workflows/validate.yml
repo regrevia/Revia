@@ -12,6 +12,9 @@ concurrency:
 
 permissions:
   contents: read
+  # Downloading an artifact via GitHub CLI requires the Actions read scope
+  # separately from checkout's content scope. It grants no repository writes.
+  actions: read
 
 jobs:
   node:

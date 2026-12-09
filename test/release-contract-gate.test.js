@@ -110,6 +110,12 @@ test('each native lane establishes a build record before verifying or measuring 
   assert.ok(record < manifest && manifest < native.indexOf('cargo test --workspace'));
 });
 
+test('artifact download authentication retains a bounded read-only scope', () => {
+  assert.match(VALIDATE, /^permissions:\n  contents: read\n(?:  #.*\n)+  actions: read\n/mu);
+  assert.ok(VALIDATE.includes('gh run download "${{ github.run_id }}"'));
+  assert.doesNotMatch(VALIDATE, /(?:contents|actions|packages|checks|issues|pull-requests|statuses):\s*write/u);
+});
+
 test('draft download jobs have viewer access while public execution stays unauthenticated', () => {
   const jobs = ['provenance', 'smoke', 'windows-x64-native', 'publish', 'post-publish-smoke']
   for (const [index, name] of jobs.slice(0, 3).entries()) {
