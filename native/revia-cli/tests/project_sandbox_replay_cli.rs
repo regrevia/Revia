@@ -296,11 +296,21 @@ fn text(bytes: &[u8]) -> String {
 }
 
 fn run_with_observations(fixture: &Fixture, report: &Path) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_revia"))
+    run_with_options(fixture, Some(report), false)
+}
+
+fn run_with_options(fixture: &Fixture, report: Option<&Path>, print_values: bool) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_revia"));
+    command
         .current_dir(&fixture.workspace)
-        .arg("project-run-sandbox")
-        .arg("--host-observations")
-        .arg(report)
+        .arg("project-run-sandbox");
+    if print_values {
+        command.arg("--print-values");
+    }
+    if let Some(report) = report {
+        command.arg("--host-observations").arg(report);
+    }
+    command
         .args([
             fixture.project.to_str().unwrap(),
             fixture.cache.to_str().unwrap(),
@@ -431,4 +441,77 @@ fn sandbox_observations_help_and_refusals_remain_bounded() {
         .unwrap();
     assert_eq!(unsupported.status.code(), Some(64));
     assert!(!Path::new("not-an-observation.json").exists());
+
+    let unsupported_values = Command::new(env!("CARGO_BIN_EXE_revia"))
+        .args(["project-execute-plan", "--print-values"])
+        .output()
+        .unwrap();
+    assert_eq!(unsupported_values.status.code(), Some(64));
+    assert!(unsupported_values.stdout.is_empty());
+}
+
+#[test]
+fn sandbox_print_values_binds_real_unit_and_composes_with_observations() {
+    let fixture = Fixture::new("value-evidence", SOURCE);
+    let default = fixture.run();
+    assert_success(&default);
+    assert!(!text(&default.stdout).contains("invocation_values"));
+
+    let valued = run_with_options(&fixture, None, true);
+    assert_success(&valued);
+    let value_envelope = parse_output(&valued, "re.native-project-run-observation@0.1.0");
+    let value_run = field(&value_envelope, "run");
+    assert_eq!(
+        string(field(value_run, "schema")),
+        "re.native-project-run@0.2.0"
+    );
+    let JsonValue::Array(values) = field(value_run, "invocation_values") else {
+        panic!("expected typed values: {value_run:?}");
+    };
+    assert_eq!(values.len(), 1, "{value_run:?}");
+    assert_eq!(string(field(&values[0], "type")), "unit");
+    assert_eq!(field(&values[0], "value"), &JsonValue::Null);
+    assert_eq!(
+        fs::read(fixture.sandbox.join("output.txt")).unwrap(),
+        [65, 0, 66]
+    );
+
+    let report_path = fixture.workspace.join("value-observations.json");
+    let observed = run_with_options(&fixture, Some(&report_path), true);
+    assert_success(&observed);
+    assert_eq!(observed.stdout, valued.stdout);
+    let report = parse_json(&fs::read_to_string(&report_path).unwrap()).unwrap();
+    assert_eq!(
+        string(field(&report, "schema")),
+        "revia.project-sandbox-host-observation-report@0.1.0"
+    );
+    for name in [
+        "artifact_digest",
+        "graph_revision",
+        "input_digest",
+        "module",
+        "project_digest",
+        "project_graph_revision",
+        "run_digest",
+        "translation_digest",
+        "vm_receipt_digest",
+    ] {
+        assert_eq!(
+            field(&report, name),
+            field(value_run, name),
+            "mismatched {name}"
+        );
+    }
+}
+
+#[test]
+fn sandbox_print_values_help_stays_on_the_selected_command() {
+    let help = Command::new(env!("CARGO_BIN_EXE_revia"))
+        .args(["help", "project-run-sandbox"])
+        .output()
+        .unwrap();
+    assert_success(&help);
+    let help = text(&help.stdout);
+    assert!(help.contains("--print-values"));
+    assert!(help.contains("re.native-project-run@0.2.0"));
 }

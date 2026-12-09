@@ -170,11 +170,44 @@ stdout, emits `native-host-observation-output-exists` on stderr, and preserves
 the old report bytes. Already committed guest effects are not rolled back; the
 measured sandbox file still contains the expected binary output.
 
-This option adds no `--project-receipt`, value-printing, or multi-module plan
+The observation option adds no `--project-receipt` or multi-module plan
 surface. It also adds no read allowlisting: the explicit write destination stays
 separate from existing project read authority. Escape and invalid-root refusal
 behavior remains enforced as described above. The executable contract is in
 `native/revia-cli/tests/project_sandbox_replay_cli.rs`.
+
+## Optional typed value evidence
+
+Add `--print-values` to this same command to select the established nested
+`re.native-project-run@0.2.0` result with an `invocation_values` array. The
+outer result remains `re.native-project-run-observation@0.1.0`:
+
+```sh
+"$cli" project-run-sandbox --print-values \
+  "$work/project" "$work/cache" "$work/build" \
+  sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc \
+  sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd \
+  "$module" \
+  sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee \
+  "$work/output"
+```
+
+For the file-writing module above, the real array contains one object:
+`{"type":"unit","value":null}`. This comes from the same trusted-translation
+and value-evidence helper used by ordinary `project-run`; it is not synthesized
+from observation records or an adapter mock. A run that returns text or bytes
+would intentionally expose those values to the operator selecting this flag.
+
+Without this option, the nested run keeps its 0.1 form and does not add
+`invocation_values`. With both `--print-values` and `--host-observations`,
+report identities match that actual valued run and ordinary stdout matches the
+value-only invocation; the diagnostic destination is not folded into result
+authority. The observation records remain digest-only, without an extra copy of
+the returned text/bytes. They are not made equivalent to typed return values,
+project receipts or signatures.
+
+Neither option aggregates multiple modules, broadens the plan-command flags,
+changes result-export authority to Node, or constitutes a release attestation.
 
 For the original, non-sandboxed project's one-shot diagnostic output and
 matching independent project receipt controls, see
