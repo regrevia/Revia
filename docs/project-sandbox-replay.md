@@ -123,10 +123,62 @@ host boundary. In the checked example, the program's error branch reports a
 completed run with `outcome_code:2`; no escaped file is created. Do not mistake
 this guest error-result binding for the CLI's own generic failure exit code.
 
-For one-shot project observations, use the separate opt-in
-[`project-run --host-observations`](project-host-observations.md) output path
-if that measured path is the intended authority. Those two commands do not
-become interchangeable because this sandbox route exists.
+## Capture the explicit output sandbox host observations
+
+Keep the completed, fresh project and sandbox from the preceding example before
+its cleanup command. Add the following line immediately after
+`project-run-sandbox` in its invocation:
+
+```sh
+  --host-observations "$work/observations.json" \
+```
+
+The report destination is a new file outside the checked project and outside
+its selected output sandbox. Do not reuse an existing report path on the next
+replay: the operator-facing writer refuses replacement. The other eight
+positional arguments and the two result envelopes remain unchanged.
+
+A file-writing run emits one record in
+`revia.project-sandbox-host-observation-report@0.1.0`, rather than the ordinary
+`revia.project-host-observation-report@0.1.0` schema. It binds the actual
+completed run's `project_digest`, `project_graph_revision`, selected `module`,
+`graph_revision`, `artifact_digest`, `input_digest`, `translation_digest`,
+`run_digest`, and `vm_receipt_digest`. These are copied from the validated
+`NativeProjectRun`, not synthesized from the output pathname.
+
+For this real `fs.write.write_file` example, the observation records
+`instance: @output`, `member: write_file`, a nonempty bridge invocation ID,
+outcome `unit`, `effect_committed: true`, `sequence: 0`, and a declared
+`observation_count: 1`. The path argument is `output.txt`, whose SHA-256 is
+`sha256:43b65f5aa80a1aef86d9ae47da928a5999b881b124b78e7fe3dc50169cf6aa8c`.
+
+The report retains SHA-256 digests of the relative path argument and the actual
+`0x41,0x00,0x42` binary payload. It does not contain `hex:410042`, that payload
+in plaintext, or the caller's absolute report/project/sandbox paths. This is
+observational evidence, not a source signature, producer attestation, or
+versioned output artifact declaration.
+
+The normal outer result remains `re.native-project-run-observation@0.1.0`,
+with its checked nested run unchanged. For the deterministic fixture, the
+serialized stdout with only this optional report added is compared
+byte-for-byte with a run without it. The new schema distinguishes explicit
+sandbox routing; it does not make the two commands interchangeable.
+
+Writing the diagnostic occurs after the selected host execution completes.
+If the requested report already exists, the CLI exits 65, writes no normal run
+stdout, emits `native-host-observation-output-exists` on stderr, and preserves
+the old report bytes. Already committed guest effects are not rolled back; the
+measured sandbox file still contains the expected binary output.
+
+This option adds no `--project-receipt`, value-printing, or multi-module plan
+surface. It also adds no read allowlisting: the explicit write destination stays
+separate from existing project read authority. Escape and invalid-root refusal
+behavior remains enforced as described above. The executable contract is in
+`native/revia-cli/tests/project_sandbox_replay_cli.rs`.
+
+For the original, non-sandboxed project's one-shot diagnostic output and
+matching independent project receipt controls, see
+[`project-run --host-observations`](project-host-observations.md).
 
 ## Preserve evidence and clean snapshots
 

@@ -11,8 +11,9 @@ a full system audit log, a signature, or a producer attestation. It does not
 change a program's declared capabilities or add filesystem/process authority.
 
 For one selected module in `project-run`, see [project host observations](project-host-observations.md).
-Its distinct report binds project-level and selected-module identities; it is not
-a multi-module aggregate.
+For its explicit output-sandbox counterpart, see [project sandbox replay and observations](project-sandbox-replay.md).
+Both reports bind actual project/module identities and neither is a multi-module
+aggregate or a producer attestation.
 
 ## Explicit single-artifact output
 

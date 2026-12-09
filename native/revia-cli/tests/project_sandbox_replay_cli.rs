@@ -294,3 +294,141 @@ fn assert_success(output: &Output) {
 fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
+
+fn run_with_observations(fixture: &Fixture, report: &Path) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_revia"))
+        .current_dir(&fixture.workspace)
+        .arg("project-run-sandbox")
+        .arg("--host-observations")
+        .arg(report)
+        .args([
+            fixture.project.to_str().unwrap(),
+            fixture.cache.to_str().unwrap(),
+            fixture.build.to_str().unwrap(),
+            PROFILE,
+            TOOLCHAIN,
+            MODULE,
+            INPUT,
+            fixture.sandbox.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn sandbox_observations_bind_real_write_and_preserve_normal_result() {
+    let fixture = Fixture::new("observations", SOURCE);
+    let report = fixture.workspace.join("observations.json");
+    let baseline = fixture.run();
+    assert_success(&baseline);
+    assert!(!report.exists());
+    let observed = run_with_observations(&fixture, &report);
+    assert_success(&observed);
+    assert_eq!(baseline.stdout, observed.stdout);
+
+    let normal = parse_output(&baseline, "re.native-project-run-observation@0.1.0");
+    let run = field(&normal, "run");
+    let document = fs::read_to_string(&report).unwrap();
+    let report = parse_json(&document).unwrap();
+    assert_eq!(
+        string(field(&report, "schema")),
+        "revia.project-sandbox-host-observation-report@0.1.0"
+    );
+    for name in [
+        "artifact_digest",
+        "graph_revision",
+        "input_digest",
+        "module",
+        "project_digest",
+        "project_graph_revision",
+        "run_digest",
+        "translation_digest",
+        "vm_receipt_digest",
+    ] {
+        assert_eq!(field(&report, name), field(run, name), "mismatched {name}");
+    }
+    let JsonValue::Array(observations) = field(&report, "observations") else {
+        panic!("expected observations: {report:?}");
+    };
+    assert_eq!(observations.len(), 1);
+    assert_eq!(
+        *field(&report, "observation_count"),
+        JsonValue::Number("1".to_owned())
+    );
+    let record = &observations[0];
+    assert_eq!(string(field(record, "instance")), "@output");
+    assert_eq!(string(field(record, "member")), "write_file");
+    assert_eq!(string(field(record, "operation")), "fs.write.write_file");
+    assert_eq!(string(field(record, "outcome")), "unit");
+    assert_eq!(field(record, "error"), &JsonValue::Null);
+    assert_eq!(field(record, "effect_committed"), &JsonValue::Bool(true));
+    assert_eq!(
+        field(record, "sequence"),
+        &JsonValue::Number("0".to_owned())
+    );
+    assert!(!string(field(record, "invocation_id")).is_empty());
+    let expected_argument = format!("sha256:{}", sha256_hex(b"output.txt"));
+    let expected_payload = format!("sha256:{}", sha256_hex(&[65, 0, 66]));
+    assert_eq!(string(field(record, "argument_digest")), expected_argument);
+    assert_eq!(string(field(record, "payload_digest")), expected_payload);
+    assert_eq!(
+        fs::read(fixture.sandbox.join("output.txt")).unwrap(),
+        [65, 0, 66]
+    );
+    assert!(!fixture.project.join("output.txt").exists());
+    assert!(!document.contains("output.txt"));
+    assert!(!document.contains("hex:410042"));
+    assert!(!document.contains(fixture.workspace.to_str().unwrap()));
+}
+
+#[test]
+fn sandbox_observations_never_replace_existing_report_or_guest_effect() {
+    let fixture = Fixture::new("observation-collision", SOURCE);
+    let report = fixture.workspace.join("existing-report.json");
+    fs::write(&report, b"keep existing evidence").unwrap();
+    let rejected = run_with_observations(&fixture, &report);
+    assert_eq!(rejected.status.code(), Some(65));
+    assert!(rejected.stdout.is_empty());
+    assert_eq!(
+        text(&rejected.stderr),
+        "native-host-observation-output-exists\n"
+    );
+    assert_eq!(fs::read(&report).unwrap(), b"keep existing evidence");
+    assert_eq!(
+        fs::read(fixture.sandbox.join("output.txt")).unwrap(),
+        [65, 0, 66]
+    );
+    assert!(!fixture.project.join("output.txt").exists());
+}
+
+#[test]
+fn sandbox_observations_help_and_refusals_remain_bounded() {
+    let help = Command::new(env!("CARGO_BIN_EXE_revia"))
+        .args(["help", "project-run-sandbox"])
+        .output()
+        .unwrap();
+    assert!(help.status.success());
+    let help = text(&help.stdout);
+    assert!(help.contains("--host-observations <path>"));
+    assert!(help.contains("never overwrites"));
+    let usage = Command::new(env!("CARGO_BIN_EXE_revia"))
+        .args([
+            "project-run-sandbox",
+            "--host-observations",
+            "--print-values",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(usage.status.code(), Some(64));
+    assert!(text(&usage.stderr).contains("project-run-sandbox"));
+    let unsupported = Command::new(env!("CARGO_BIN_EXE_revia"))
+        .args([
+            "project-execute-plan",
+            "--host-observations",
+            "not-an-observation.json",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(unsupported.status.code(), Some(64));
+    assert!(!Path::new("not-an-observation.json").exists());
+}

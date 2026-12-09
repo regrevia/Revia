@@ -145,3 +145,10 @@ value-bearing runs, receipt verification, argument/payload digests without
 literal inputs, existing-file protection, pre-effect receipt-alias failure,
 help, and unsupported command surfaces. These are bounded single-artifact/native
 measurements, not Node feature parity, a whole-project audit, or Stable V1.0.
+
+The separate `project-run-sandbox --host-observations <new-file>` option shares
+the observation record encoding and these project/run identity fields, but
+uses the distinct `revia.project-sandbox-host-observation-report@0.1.0` envelope.
+The [sandbox replay guide](project-sandbox-replay.md) shows its real binary
+effect, default-output preservation, and unchanged sandbox/read authority; it
+does not imply a shared signed provenance or a multi-module execution receipt.
