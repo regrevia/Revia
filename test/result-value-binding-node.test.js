@@ -73,6 +73,15 @@ test('Node binding type, scope, reserved alias, and legacy rules fail closed', a
   assert.ok(root)
 })
 
+test('the availability status distinguishes the bounded route A delivery from history', async () => {
+  const availability = await readFile('docs/work-packages/availability.md', 'utf8')
+  const status = availability.split('## 1. What "available" means on this page')[0]
+  assert.ok(status.includes('bounded `re 0.2 compact` route A slice is now\nimplemented and measured in both toolchains'))
+  assert.ok(status.includes('[result-value-binding.md](../result-value-binding.md)'))
+  assert.ok(status.includes('original scheduling decision and route B are retained below as\nhistory'))
+  assert.ok(status.includes('does\nnot imply a general pattern system, full Node/bytecode/AOT parity, or Stable V1.0'))
+})
+
 test('legacy 0.1 does not acquire the 0.2 stdout status lowering', () => {
   const legacy = SOURCE
     .replace('re 0.2 compact', 're 0.1 compact')

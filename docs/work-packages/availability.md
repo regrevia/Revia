@@ -1,7 +1,11 @@
 # Availability Work Package: Declared Capability Execution Closure
 
-Status: in progress. Issues 1-4 are closed; the section 6 language change
-(route A) is scheduled, and route B is delivered.
+Status: in progress. The bounded `re 0.2 compact` route A slice is now
+implemented and measured in both toolchains; [result-value-binding.md](../result-value-binding.md)
+is its current contract. Issues 1-4 remain closed for their defined acceptance
+scopes. The original scheduling decision and route B are retained below as
+history, not as the current implementation status. This bounded delivery does
+not imply a general pattern system, full Node/bytecode/AOT parity, or Stable V1.0.
 
 This page is the plan and the acceptance record for the next maturity slice of
 the native toolchain: what a declared host capability can actually do end to
@@ -387,7 +391,11 @@ additive, non-digest `invocation_values[]` for each invocation, with the default
 output and every `receipt_digest` unchanged. The language change (route A —
 `ok(%value)` / `err(%error)`, payload-carrying `BranchResult`, artifact
 `@0.2.0`) is **scheduled**, not implemented, which is what section 10 allows.
-It still changes language semantics and was not folded into Issues 1-3.
+It still changes language semantics and was not folded into Issues 1-3. This is
+the historical scheduling record, not the current status: the bounded slice is
+now delivered as documented at the top of this page and in
+[result-value-binding.md](../result-value-binding.md). Later proposed
+generalizations remain outside that measured slice.
 
 ## 7. Sequencing
 
