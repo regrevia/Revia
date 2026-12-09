@@ -99,8 +99,11 @@ signed artifact or a producer attestation.
 
 ## Sandbox, not a wider source inventory
 
-The sandbox must already exist as a real directory. Missing roots, regular
-files and symlink roots are refused instead of being silently created/followed.
+The sandbox must already exist as a real directory. Before translation, missing
+roots, regular files and symlink roots are refused with exit `65`, empty stderr,
+and one `native-project-sandbox-invalid` diagnostic in the existing
+`re.native-project-runtime-result@0.1.0` envelope. They are not silently created
+or followed, and no guest execution is commissioned by that precondition check.
 The caller must choose and provision this output workspace separately from the
 project whose inputs it wants to retain.
 

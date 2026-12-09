@@ -9269,6 +9269,22 @@ fn project_run(
     Ok(())
 }
 
+fn validate_project_sandbox_path(path: &str) -> Result<PathBuf, i32> {
+    let path = absolute_input_path(Path::new(path)).map_err(|_| {
+        print_project_runtime_error("native-project-sandbox-invalid");
+        65
+    })?;
+    let metadata = fs::symlink_metadata(&path).map_err(|_| {
+        print_project_runtime_error("native-project-sandbox-invalid");
+        65
+    })?;
+    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+        print_project_runtime_error("native-project-sandbox-invalid");
+        return Err(65);
+    }
+    Ok(path)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn project_run_sandbox(
     project_path: &str,
@@ -9280,6 +9296,7 @@ fn project_run_sandbox(
     input_digest: &str,
     sandbox_path: &str,
 ) -> Result<(), i32> {
+    let sandbox_path = validate_project_sandbox_path(sandbox_path)?;
     let translation = translate_project_module(
         project_path,
         cache_path,
@@ -9293,7 +9310,6 @@ fn project_run_sandbox(
         65
     })?;
     let project_path = absolute_input_or_exit(project_path)?;
-    let sandbox_path = absolute_input_or_exit(sandbox_path)?;
     let (mut bridge, program_stdout) = project_host_bridge_for_sandbox(
         &project_path,
         std::slice::from_ref(&module_name.to_owned()),

@@ -216,9 +216,23 @@ fn sandbox_project_run_rejects_a_non_directory_sandbox() {
 
     let rejected = fixture.run_with_sandbox(&invalid_sandbox);
 
+    assert_invalid_sandbox(&rejected);
+    assert_eq!(fs::read(&invalid_sandbox).unwrap(), b"not a directory");
+    assert_invalid_sandbox(&fixture.run_with_sandbox(&fixture.workspace.join("missing")));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        let link = fixture.workspace.join("sandbox-link");
+        symlink(&fixture.workspace, &link).unwrap();
+        assert_invalid_sandbox(&fixture.run_with_sandbox(&link));
+    }
+    assert!(!fixture.project.join("output.txt").exists());
+}
+
+fn assert_invalid_sandbox(rejected: &Output) {
     assert_eq!(rejected.status.code(), Some(65), "{rejected:?}");
     assert!(rejected.stderr.is_empty(), "{}", text(&rejected.stderr));
-    let result = parse_output(&rejected, "re.native-project-runtime-result@0.1.0");
+    let result = parse_output(rejected, "re.native-project-runtime-result@0.1.0");
     assert_eq!(field(&result, "ok"), &JsonValue::Bool(false));
     let JsonValue::Array(diagnostics) = field(&result, "diagnostics") else {
         panic!("expected structured diagnostics: {result:?}");
@@ -226,10 +240,9 @@ fn sandbox_project_run_rejects_a_non_directory_sandbox() {
     assert_eq!(diagnostics.len(), 1, "{result:?}");
     assert_eq!(
         string(field(&diagnostics[0], "code")),
-        "native-vm-capability-failed"
+        "native-project-sandbox-invalid"
     );
-    assert_eq!(fs::read(&invalid_sandbox).unwrap(), b"not a directory");
-    assert!(!fixture.project.join("output.txt").exists());
+    assert!(!rejected.stdout.is_empty());
 }
 
 fn temp_root(label: &str) -> PathBuf {
