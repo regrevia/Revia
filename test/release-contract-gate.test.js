@@ -87,8 +87,10 @@ test('each native lane establishes a build record before verifying or measuring 
   assert.ok(mac.includes('steps.version.outputs.number'));
   assert.ok(!mac.includes('revia-1.0.0-'), 'candidate target artifact path must follow VERSION');
   const upload = mac.indexOf('id: candidate-artifact');
-  const download = mac.indexOf('gh run download "${{ github.run_id }}"', upload);
-  assert.ok(download > upload, 'the CI artifact itself must be downloaded');
+  const download = mac.indexOf('artifact-ids: ${{ steps.candidate-artifact.outputs.artifact-id }}', upload);
+  assert.ok(download > upload, 'the exact CI artifact identity must be selected after upload');
+  assert.ok(mac.includes('run-id: ${{ github.run_id }}'));
+  assert.ok(!mac.includes('gh run download'))
   assert.ok(mac.slice(download).includes('revia-${version}-darwin-arm64.tar.gz'));
   assert.ok(mac.slice(download).includes('tar -xzf "$archive"'));
   assert.ok(mac.slice(download).includes('unpack/revia" execute'));
@@ -112,7 +114,8 @@ test('each native lane establishes a build record before verifying or measuring 
 
 test('artifact download authentication retains a bounded read-only scope', () => {
   assert.match(VALIDATE, /^permissions:\n  contents: read\n(?:  #.*\n)+  actions: read\n/mu);
-  assert.ok(VALIDATE.includes('gh run download "${{ github.run_id }}"'));
+  assert.ok(VALIDATE.includes('uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0'))
+  assert.ok(VALIDATE.includes('artifact-ids: ${{ steps.candidate-artifact.outputs.artifact-id }}'))
   assert.doesNotMatch(VALIDATE, /(?:contents|actions|packages|checks|issues|pull-requests|statuses):\s*write/u);
 });
 

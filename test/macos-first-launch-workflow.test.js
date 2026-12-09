@@ -5,6 +5,33 @@ import test from 'node:test'
 const workflow = readFileSync(new URL('../.github/workflows/validate.yml', import.meta.url), 'utf8')
 const script = readFileSync(new URL('../scripts/verify-macos-first-launch.py', import.meta.url), 'utf8')
 
+test('the local macOS candidate downloads only its own uploaded artifact identity', () => {
+  const steps = workflow.slice(
+    workflow.indexOf('- name: Upload the measured macOS candidate archive'),
+    workflow.indexOf('\n  macos-unsigned-first-launch:'),
+  )
+  assert.ok(steps.includes('id: candidate-artifact'))
+  assert.ok(steps.includes('uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0'))
+  assert.ok(steps.includes('artifact-ids: ${{ steps.candidate-artifact.outputs.artifact-id }}'))
+  assert.ok(steps.includes('run-id: ${{ github.run_id }}'))
+  assert.ok(!steps.includes('gh run download'))
+  assert.ok(!steps.includes('--name revia-darwin-arm64-local-candidate'))
+  assert.ok(steps.includes('expected_binary='))
+  assert.ok(steps.includes('execute "$RUNNER_TEMP/downloaded/unpack/hello.re"'))
+})
+
+test('the preserved native candidate output is explicit and checked', () => {
+  const steps = workflow.slice(
+    workflow.indexOf('- name: Upload the measured macOS candidate archive'),
+    workflow.indexOf('\n  macos-unsigned-first-launch:'),
+  )
+  assert.ok(steps.includes('name: revia-darwin-arm64-local-candidate'))
+  assert.match(steps, /- name: Upload the measured macOS candidate archive\n\s+uses: actions\/upload-artifact@[0-9a-f]{40}(?:\s+# v4)?\n\s+id: candidate-artifact/u)
+  assert.ok(steps.includes('path: ${{ runner.temp }}/downloaded'))
+  assert.ok(steps.includes('grep -Fqx "$(shasum -a 256 "$archive"'))
+  assert.ok(steps.includes('test "$(shasum -a 256 "$RUNNER_TEMP/downloaded/unpack/revia"'))
+})
+
 test('the first-launch workflow uses a separate disposable hosted VM, not every PR', () => {
   assert.match(workflow, /workflow_dispatch:/u)
   assert.match(workflow, /macos-unsigned-first-launch:[\s\S]*?if: github\.event_name == 'workflow_dispatch'/u)

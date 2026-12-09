@@ -18,7 +18,7 @@ concurrency:
 
 permissions:
   contents: read
-  # Downloading an artifact via GitHub CLI requires the Actions read scope
+  # Reading uploaded workflow artifacts requires the Actions read scope
   # separately from checkout's content scope. It grants no repository writes.
   actions: read
 
@@ -189,14 +189,16 @@ jobs:
             ${{ runner.temp }}/revia-darwin-arm64/revia-${{ steps.version.outputs.number }}-darwin-arm64.tar.gz
             ${{ runner.temp }}/revia-darwin-arm64/checksums.txt
             ${{ runner.temp }}/revia-darwin-arm64/evidence.json
-      - name: Download and execute the uploaded macOS candidate
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Download the exact uploaded macOS candidate
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v4
+        with:
+          artifact-ids: ${{ steps.candidate-artifact.outputs.artifact-id }}
+          run-id: ${{ github.run_id }}
+          path: ${{ runner.temp }}/downloaded
+      - name: Execute the downloaded macOS candidate
         shell: bash
         run: |
           set -euo pipefail
-          gh run download "${{ github.run_id }}" \
-            --name revia-darwin-arm64-local-candidate --dir "$RUNNER_TEMP/downloaded"
           version=$(cat VERSION)
           archive="$RUNNER_TEMP/downloaded/revia-${version}-darwin-arm64.tar.gz"
           test -s "$archive"
