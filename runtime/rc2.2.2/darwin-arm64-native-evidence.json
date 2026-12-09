@@ -8,5 +8,18 @@
   "binary_sha256": "8619a600d70ff62792aa8b4ba3c1dbf84cbcfa4eff378349b21e50a7a31e7521",
   "archive_sha256": "e5cabffb0d6fa0376103632d3e0bd91efb71ce18ea636941aaffa0958af11d5b",
   "scope": "native macOS build, workspace tests, release packaging, isolated install, launcher verification, and independent unpack execution",
-  "native_workflow": 47993246097
+  "native_workflow": 47993246097,
+  "installation": {
+    "format": "macOS-arm64-tar.gz",
+    "executable": "revia",
+    "signature_type": "adhoc",
+    "team_id": null,
+    "notarization": "pending",
+    "gatekeeper_default": "rejected",
+    "installer_compatibility": "unsigned-prerelease-explicit-single-executable-quarantine-removal",
+    "documentation": "docs/macos-unsigned-install.md",
+    "evidence": "macos-unsigned-install-evidence.json",
+    "clean_user_profile_verified": false,
+    "disposable_vm_verified": false
+  }
 }

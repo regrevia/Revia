@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
@@ -7,6 +6,26 @@ const repository = new URL('../', import.meta.url)
 const record = JSON.parse(readFileSync(new URL('runtime/rc2.2.2/macos-unsigned-install-evidence.json', repository), 'utf8'))
 const nativeEvidence = JSON.parse(readFileSync(new URL('runtime/rc2.2.2/darwin-arm64-native-evidence.json', repository), 'utf8'))
 const guide = readFileSync(new URL('docs/macos-unsigned-install.md', repository), 'utf8')
+
+test('Darwin target evidence binds installation compatibility and the observation', () => {
+  const installation = nativeEvidence.installation
+  assert.equal(installation.format, 'macOS-arm64-tar.gz')
+  assert.equal(installation.executable, 'revia')
+  assert.equal(installation.signature_type, record.signature.kind)
+  assert.equal(installation.team_id, record.signature.team_id)
+  assert.equal(installation.notarization, record.signature.notarization)
+  assert.equal(installation.gatekeeper_default, 'rejected')
+  assert.equal(
+    installation.installer_compatibility,
+    'unsigned-prerelease-explicit-single-executable-quarantine-removal',
+  )
+  assert.equal(installation.documentation, record.procedure.documentation)
+  assert.equal(installation.evidence, 'macos-unsigned-install-evidence.json')
+  for (const key of ['clean_user_profile_verified', 'disposable_vm_verified']) {
+    assert.equal(installation[key], false)
+    assert.equal(installation[key], record.isolation[key])
+  }
+})
 
 test('the unsigned macOS observation binds actual bytes without overstating trust', () => {
   assert.equal(record.schema, 'revia.macos-unsigned-install-evidence@0.1.0')

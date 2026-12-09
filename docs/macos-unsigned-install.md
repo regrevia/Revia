@@ -61,6 +61,11 @@ hello program returns a native parser receipt with `ok:true`. Moving/quarantinin
 the archive later can require re-evaluating trust; this locally scoped procedure does
 not establish ongoing notarization or a future release path. The machine-readable
 observation is [runtime/rc2.2.2/macos-unsigned-install-evidence.json](../runtime/rc2.2.2/macos-unsigned-install-evidence.json).
+The corresponding
+[Darwin target evidence](../runtime/rc2.2.2/darwin-arm64-native-evidence.json)
+also records the archive format, executable name, installer compatibility,
+signature type, Team ID status, notarization status, and remaining isolation
+limits directly.
 
 ## Measured observation and remaining boundary
 
@@ -76,13 +81,12 @@ returned exit `0` and `check` returned `ok:true` after removal. The immediate
 profile; this is explicitly **not evidence of a clean-user Gatekeeper rejection
 trial** or of a blocker dialog being bypassed automatically.
 
-No non-interactive administrator credential was used for a disposable user.
-Consequently, the clean-user-profile, disposable-VM, and real-browser-download verification were
-not collected and is recorded as pending, not falsely claimed. If this remains
-required for the distribution track, it is an additional measurement with a new
-profile or VM, not an inference from the results above. A user-declined launch
-would of course not be authorized to override the system instead of asking for
-an alternative.
+No disposable profile or VM was available for this probe. Consequently, the
+clean-user-profile, disposable-VM, and real-browser-download verification were
+not collected and are recorded as pending. An isolated first-launch measurement
+requires a new macOS login context or VM; the existing-profile result does not
+substitute for it. If Gatekeeper denies access, record it as denied rather than
+automatically overriding the user's decision.
 
 `darwin-arm64` remains measured-native only in the combination of the named RC
 archive, digest, execution path, and now the explicitly unsigned install route
