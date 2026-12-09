@@ -837,7 +837,7 @@ test('bound Windows runner verifies the exact source-built executable before lau
   )
   assert.match(
     workflow,
-    /- name: Verify build target and record executable digest\s*\n\s+id: verify-executable/u,
+    /- name: Verify build target and record executable digest\s*\n\s+(?:working-directory: [^\n]+\n\s+)?id: verify-executable/u,
   )
   assert.match(
     workflow,
