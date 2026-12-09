@@ -43,15 +43,15 @@ jobs:
 
       - name: Bind source inputs before producing native evidence
         shell: pwsh
-        working-directory: native
+        working-directory: source-with-space/native
         run: node ../scripts/record-release-build-inputs.js --root .. --rebuild
       - name: Build native release binary bound to exact input bytes
         shell: pwsh
-        working-directory: native
+        working-directory: source-with-space/native
         run: cargo build --workspace --release --locked
       - name: Finalize and check the native executable input record
         shell: pwsh
-        working-directory: native
+        working-directory: source-with-space/native
         run: |
           $ErrorActionPreference = 'Stop'
           node ../scripts/record-release-build-inputs.js --root ..
@@ -60,6 +60,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "record check failed: $LASTEXITCODE" }
 
       - name: Run bounded Windows loopback server smoke
+        working-directory: source-with-space
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -70,6 +71,7 @@ jobs:
           if ($code -ne 0) { throw "server-smoke failed: $code" }
 
       - name: Install SQLite CLI for Windows Server conformance
+        working-directory: source-with-space
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -94,10 +96,11 @@ jobs:
 
       - name: Run native workspace tests
         shell: pwsh
-        working-directory: native
+        working-directory: source-with-space/native
         run: cargo test --workspace --locked
 
       - name: Execute focused node guards from the spaced checkout
+        working-directory: source-with-space
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -119,6 +122,7 @@ jobs:
           retention-days: 7
 
       - name: Verify build target and record executable digest
+        working-directory: source-with-space
         id: verify-executable
         shell: pwsh
         run: |
@@ -173,7 +177,7 @@ jobs:
         with:
           name: revia-windows-x64-source-build
           if-no-files-found: error
-          path: native/target/release/revia.exe
+          path: ${{ github.workspace }}/source-with-space/native/target/release/revia.exe
 
   windows-x64-bound-runner:
     name: Execute Windows x64 binary on regrevia-win
