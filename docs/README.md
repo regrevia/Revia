@@ -63,6 +63,7 @@ under [`doc/`](../doc/).
 ### Integration And Hosts / 集成与宿主
 
 - [`integration.md`](integration.md)
+- [`host-observations.md`](host-observations.md) — bounded native host observations with request/payload digests, not plaintext
 - [`server-conformance.md`](server-conformance.md)
 - [`agent-workflow.md`](agent-workflow.md)
 - [`cross-platform-evidence.md`](cross-platform-evidence.md)

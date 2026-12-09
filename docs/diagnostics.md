@@ -95,6 +95,9 @@ receipt. Successful execution and its `receipt_digest` are unchanged. Other
 failures retain their existing error envelopes rather than acquiring empty
 failure details.
 
+For opt-in per-call digests, operation names, error kinds and effect-commit
+information on a completed native `execute`, see [host observations](host-observations.md).
+
 ## Launcher exit codes
 
 `bin/revia` is a launcher around a released binary, not the source CLI, so it
