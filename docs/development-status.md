@@ -1,88 +1,96 @@
 # Development Status / 开发进展
 
-Updated 2026-11-24.
+Updated 2026-12-09. This page separates the published candidate from the
+later development-source snapshot and its tests. It does not continuously
+relabel builds or release assets.
 
-## Source And Runtime
+本页区分已经发布的候选与之后 main 的源码验证记录，不会在后续提交时自动改写已有制品的口径。
 
-The public repository now contains the reviewed RE source tree under
-MPL-2.0. The source includes the Node reference toolchain, Rust native
-translator/VM slice, project and module checking, deterministic semantic
-artifacts, a bounded Server profile, interface projection, and conformance
-tests.
+## Published Candidate / 已发布候选
 
-The latest published candidate is `v1.0.0-rc.2.2.1`, with separately verified
-native Linux x64 and Windows x64 assets. Its tag points to `35ae4ed`. The
-current-main code-validation snapshot below is `e3e3f8d`; later source or
-documentation commits do not alter the existing tag or its downloadable assets.
+The latest public prerelease is
+[`v1.0.0-rc.2.2.2`](https://github.com/regrevia/Revia/releases/tag/v1.0.0-rc.2.2.2).
+Its tag points to `4b869385`; its measured native-artifact source revision is
+`96ca3671ca9eea0d93cd11dc79ff16376a2eacaa`. The tag/source distinction,
+artifact hashes, and actual release gate are recorded in
+[release-policy.md](release-policy.md).
 
-公开仓库现已包含按 MPL-2.0 发布、经过筛选的 RE 源码。当前源码包括 Node 参考工具链、
-Rust native 翻译器/VM 切片、项目与模块检查、确定性语义产物、有界 Server profile、
-接口投影以及一致性测试。
+The measured candidate targets are **macOS arm64, Linux x64, and Windows x64**.
+`darwin-x64`, `linux-arm64`, and `windows-arm64` remain pending. A published
+unversioned formula file does not establish a named Homebrew tap, and a
+published HTTPS npm tarball is not npm-registry publication.
 
-最新已发布候选为 `v1.0.0-rc.2.2.1`，包含分别验证的 Linux x64 与 Windows x64 原生资产。
-该 tag 指向 `35ae4ed`。下方 main 代码验证快照为 `e3e3f8d`；后续源码或文档提交不会改变
-既有 tag 或其可下载资产。
+最新公开预发布候选为 `v1.0.0-rc.2.2.2`。tag 指向 `4b869385`；其 native 制品
+对应的构建源 revision 是 `96ca3671ca9eea0d93cd11dc79ff16376a2eacaa`。
+真实测量目标为 **macOS arm64、Linux x64、Windows x64**；`darwin-x64`、
+`linux-arm64`、`windows-arm64` 仍为 pending。公式文件、源码支持的 launcher
+平台名称及 HTTPS tarball 都不能自动扩展这些发布边界。
 
-## Verified Scope
+## Source And Runtime / 源码与运行时
+
+The public repository contains the reviewed RE source under MPL-2.0: the Node
+reference toolchain, Rust native translator/VM slice, checked project and module
+workflows, bounded Server/profile facilities, interface projections, and
+conformance tests. These are measured slices, not blanket production-readiness
+or complete A2A/MCP support claims.
+
+公开仓库包含 MPL-2.0 下的 RE 源码、Node 参考工具链、Rust native 翻译器/VM 切片、
+项目与模块检查、有界 Server/profile、接口投影和一致性测试。每个结论只覆盖其实际
+实现与测量范围，不概括成生产可用或完整互操作。
 
 | Area | Current evidence |
 |---|---|
-| Source license | New source uses the unmodified MPL-2.0 text |
-| Node reference toolchain | Focused and full test suites run from a clean checkout |
-| Rust native toolchain | Workspace tests, formatting, and clippy are required in CI |
-| Runtime target support | Only targets with published native evidence are measured |
-| Historical RC1 | Existing Darwin arm64 archive, checksums, manifest, and RC license remain unchanged |
-| RC2.2.1 Linux x64 asset | Native evidence and public-download checksum recorded in `runtime/rc2.2.1/` |
-| RC2.2.1 Windows x64 asset | Native evidence and public-download checksum recorded in `runtime/rc2.2.1/` |
-| Current main source, `e3e3f8d` | Source validation and Linux x64 native conformance passed in GitHub Actions. Windows x64 source conformance is measured on the GitHub-hosted `windows-2025` job, which builds the executable and then runs it: loopback `server-smoke`, the workspace tests, `--version`, `--help`, `check`, and `manifest`. The separate bound-node job then re-downloads that artifact on a second machine and refuses to launch on a digest mismatch; the runner `regrevia-revia` is back online and that check is `measured` too, re-hashing the executable to `42a1c68f…` on run `45231662003`, so both legs of the Windows row are green |
-| Windows x64 bound runner digest check | The bound-runner job hashes the downloaded executable and refuses to launch on a mismatch. On the `bd33023` run it reported `expected=0cb4bb4d…` / `actual=39a6f581…` and did not launch. Downloading that run's artifact here reproduces `0cb4bb4d…` byte for byte, so the build record and the upload agree and the disagreement is on the bound node: its download step took 2 m 36 s for a 1.4 MB artifact, and its run step took 9 m 48 s to reach the digest of a 4 MB file. The producer side is not the fault: across three runs (`45193181724`, `45137029970`, `45217840753`) the build job's recorded digest and a re-hash of the uploaded artifact agree byte for byte, most recently `fd8cfebc…` on `e3e3f8d`. The check is working: once `regrevia-revia` came back online, run `45231662003` (`6b72767`) re-hashed the downloaded executable to `42a1c68f…`, matching the hosted build record byte for byte, so the two machines now agree. The `bd33023` disagreement remains unreproduced and is not explained by the artifact, the upload, or the check itself |
-| Native declared capability execution | `--schema-registry` + `--capability-policy` path, typed declared-call encoding, and fail-closed authorization boundary are covered by 13 core tests, 9 native CLI tests, and a 14-case CLI conformance corpus (`test/fixtures/declared-capability-execution-corpus.json`); plan and limits in [work-packages/availability.md](work-packages/availability.md) |
-| Native host execution boundary | Four builtin members plus three served declared members are the language-visible host surface; fail-closed refusals for path escapes, size limits, ungranted members, and status-domain overflows are pinned by a 22-case CLI corpus (`test/fixtures/host-boundary-refusal-corpus.json`) and a Unix-only symlink test, with the residual trust boundary stated in [work-packages/availability.md](work-packages/availability.md) section 4 |
-| Native result value evidence | `revia execute --print-values` prints one typed value per invocation (`invocation_values[]`); the member is additive, opt-in, and outside every `receipt_digest`, and the default output is unchanged. Language-level `ok(%value)` binding stays scheduled (artifact `@0.2.0`) in [work-packages/result-value-interface.md](work-packages/result-value-interface.md) |
-| Project surface on current main | Source and native `project-check`/`project-surface-check` gates passed; native build/run remain versioned-candidate scope |
-| Production readiness | Not claimed |
-| Complete A2A/MCP interoperability | Not claimed |
-| Stable V1.0 | Blocked by [stable-release-gate.md](stable-release-gate.md) |
-
-The source includes experimental and bounded implementations. A module,
-fixture, test, or protocol-shaped contract is not by itself evidence that a
-complete production feature is implemented.
-
-## Release Boundary
-
-- New source files are licensed under MPL-2.0 from the source-transition
-  commit.
-- Historical preview and RC1 binary assets retain their original license
-  files and published checksums.
-- The `v1.0.0-rc.2.2.1` binaries are distributed under MPL-2.0, the same license
-  as the source they are built from. The export includes `LICENSE-RC.md`, whose
-  text scopes itself to `v1.0.0-rc.1` only; it ships as a historical notice
-  rather than as the terms of the RC2.2.1 binaries.
-- Future releases must be built from a public source commit and publish target,
-  license, artifact, and test evidence together.
-- A green source CI run is not cross-platform runtime evidence unless the
-  specific target was executed on its native runner.
+| Native declared capability execution | The 14-case CLI conformance corpus is replayed by the native CLI, including registry, policy, program, exit, both channels, and typed result-document checks. The [measurement record](evidence/declared-capability-execution-22508e9.json) preserves source revision `22508e9…`, executable/corpus digests, and the two expected-success and twelve expected-refusal cases |
+| Native host execution boundary | The declared registry, implementation, and policy are distinct requirements. Known refusals and bounded members are covered by the 22-case CLI corpus; this is not general filesystem/process authority or a complete host ecosystem |
+| Result payload binding | A bounded `re 0.2 compact` slice carries `ok(%value)`/`err(%error)` in both the native and Node reference toolchains, with typed branch projection, scope/use validation, and checked legacy behavior. See [result-value-binding.md](result-value-binding.md); it is not general pattern matching or complete AOT/bytecode parity |
+| Native result value evidence | Native `--print-values` uses the versioned `re.native-host-execution-result@0.2.0` envelope for opt-in value evidence. Existing default `@0.1.0` output and digest behavior are not silently widened |
+| Project diagrams | Checked project state/dependency projections are available through `project-diagram`; the CLI format and unsupported/unchecked cases are covered by regression tests, not inferred from a visual illustration |
+| Native target installation | The RC2.2.2 candidate remains the measured artifact. The explicit unsigned macOS prerelease procedure has an [independent disposable-VM observation](../runtime/rc2.2.2/macos-first-launch-evidence.json). This is not Developer ID signing, notarization, a real-browser download, or proof for every macOS profile |
+| Stable V1.0 | Blocked by [stable-release-gate.md](stable-release-gate.md); the development snapshots do not close its signing, target, release and distribution requirements |
 
 ## Main-Branch Evidence / Main 分支证据
 
-The following checks ran at public main commit
-[`e3e3f8d`](https://github.com/regrevia/Revia/commit/e3e3f8df0149ed0293e72ffc65ac3437977a6638):
+The recorded development-source validation snapshot here is public main commit
+[`fbcbe37deeffcfc24446f4bc9d2047340acac0d4`](https://github.com/regrevia/Revia/commit/fbcbe37deeffcfc24446f4bc9d2047340acac0d4):
 
-- [Source and release validation](https://github.com/regrevia/Revia/actions/runs/45217840474) — passed
-- [Linux x64 native conformance](https://github.com/regrevia/Revia/actions/runs/45217840285) — passed
-- [Windows x64 native conformance](https://github.com/regrevia/Revia/actions/runs/45217840753) — the hosted `windows-2025` job passed, building the executable and running it there. The bound-node job in that run was superseded before it started, so the link shows `cancelled`; the row was completed on `6b72767` by run `45231662003`, where both legs are green.
+- [Source and release validation](https://github.com/regrevia/Revia/actions/runs/48236735758) — both declared Node lanes (22 and 22.16.0), Rust native conformance and macOS arm64 candidate replay passed.
+- [Linux x64 native conformance](https://github.com/regrevia/Revia/actions/runs/48236735688) — native build and workspace tests passed.
+- [Windows x64 native conformance](https://github.com/regrevia/Revia/actions/runs/48236735725) — the hosted native build/tests and bound executable execution both passed.
 
-These runs exercise current source, including the checked-in runnable project
-template. They do not replace a versioned candidate or prove the older
-`v1.0.0-rc.2.2.1` binary assets contain those later changes.
+These are tests of that source snapshot and its generated CI artifacts. They do
+not retroactively update the published candidate or prove that every later main
+commit, every platform, or a newly signed release is ready. Ordinary main CI does
+not automatically exercise the manually dispatched macOS quarantine probe.
 
-以下检查在公开 main commit
-[`e3e3f8d`](https://github.com/regrevia/Revia/commit/e3e3f8df0149ed0293e72ffc65ac3437977a6638)
-运行：
+以上记录的是 main 的 `fbcbe37` 源码验证快照及其 CI 生成的临时制品，不是既有
+候选的版本或资产更新。它既不追认之后所有提交，也不推导所有平台、签名发行或
+Stable V1.0 已完成。普通 main CI 不会自动执行显式 dispatch 的 macOS quarantine
+探针。
 
-- [Source and release validation](https://github.com/regrevia/Revia/actions/runs/45217840474) — 通过
-- [Linux x64 native conformance](https://github.com/regrevia/Revia/actions/runs/45217840285) — 通过
-- [Windows x64 native conformance](https://github.com/regrevia/Revia/actions/runs/45217840753) — 托管的 `windows-2025` 作业通过，在该镜像上构建并实际运行可执行文件。该次运行中的绑定节点作业在启动前被后续 push 取代，因此链接显示 `cancelled`；该行已在 `6b72767` 上由运行 `45231662003` 补齐，两个作业均通过。
+## Release And Trust Boundary / 发行与信任边界
 
-这些工作流测试当前源码，包括仓库内可运行的项目模板；它们不等同于新的版本化候选，
-也不能证明较早的 `v1.0.0-rc.2.2.1` 二进制包含之后的源码变更。
+Current RC2.2.2 artifacts use MPL-2.0, matching the source license. Historical
+preview and RC1 artifacts retain their original license and checksum records;
+their licenses are not rewritten when a later source snapshot changes.
+
+The macOS archive is ad-hoc-signed with no Team ID and no notarization record.
+The documented single-executable unsigned installation route is measured for
+the exact public archive, with the isolated VM and other remaining environment
+limits retained in [macos-unsigned-install.md](macos-unsigned-install.md).
+
+Signed tags/checksums, immutable releases, SBOM, and artifact attestation remain
+pending for Stable V1.0. Nothing here claims a new release, a named Homebrew
+tap, a verified npm-registry publication, or completed notarized distribution.
+
+当前 RC2.2.2 制品使用 MPL-2.0；旧 preview/RC1 的许可与校验摘要保持原记录。
+macOS 归档仍为 ad-hoc、无 Team ID、没有已公证记录。签名校验、不可变发行、
+SBOM 和 artifact attestation 仍待 Stable 门禁完成，不把已测的有限安装路线扩展为
+新的签名分发或全平台就绪结论。
+
+## Earlier Investigation / 早期调查记录
+
+The previous source-validation snapshot was `e3e3f8d`, whose linked legacy
+Linux and Windows checks included a bound-runner digest investigation. Its
+unreproduced host-side mismatch was kept separate from verified build assets;
+the later verified execution used `6b72767`. Those are historical observations
+about older revisions, not substitutes for the current snapshot above.

@@ -17,6 +17,35 @@ function read(relativePath) {
 const gate = read('docs/stable-release-gate.md')
 const notes = read('RELEASE_NOTES.md')
 const policy = read('docs/release-policy.md')
+const developmentStatus = read('docs/development-status.md')
+
+test('development status distinguishes the public candidate and the later source snapshot', () => {
+  const exportManifest = JSON.parse(read('runtime/rc2.2.2/export-manifest.json'))
+  const matrix = JSON.parse(read('runtime/rc2.2.2/target-matrix.json'))
+  const measured = matrix.targets
+    .filter(({ status }) => status === 'measured-native')
+    .map(({ target }) => target)
+    .sort()
+  assert.deepEqual(measured, ['darwin-arm64', 'linux-x64', 'windows-x64'])
+  assert.ok(developmentStatus.includes(`latest public prerelease is\n[\`${exportManifest.tag}\`]`))
+  assert.ok(developmentStatus.includes(exportManifest.source_commit))
+  assert.ok(developmentStatus.includes('macOS arm64, Linux x64, and Windows x64'))
+  assert.ok(developmentStatus.includes(exportManifest.tag))
+  assert.ok(developmentStatus.includes(`releases/tag/${exportManifest.tag}`))
+  assert.doesNotMatch(developmentStatus, /latest (?:published candidate|public prerelease)[^.\n]*rc\.2\.2\.1/iu)
+  const binding = developmentStatus.split('| Result payload binding |')[1]
+    .split('| Native result value evidence |')[0]
+  assert.ok(binding.includes('bounded `re 0.2 compact`'))
+  assert.ok(binding.includes('both the native and Node reference toolchains'))
+  assert.ok(binding.includes('[result-value-binding.md](result-value-binding.md)'))
+  assert.doesNotMatch(developmentStatus, /binding stays scheduled/iu)
+  const main = developmentStatus.split('## Main-Branch Evidence / Main 分支证据')[1]
+    .split('## Release And Trust Boundary')[0]
+  for (const runId of ['48236735758', '48236735688', '48236735725']) {
+    assert.ok(main.includes(runId))
+  }
+  assert.ok(main.includes('fbcbe37deeffcfc24446f4bc9d2047340acac0d4'))
+})
 
 test('the Stable gate and published candidate retain separate evidence boundaries', () => {
   assert.doesNotMatch(gate, /ca268c4/u)
