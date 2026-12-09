@@ -97,6 +97,29 @@ test('published entry points do not retain the previous repository account', () 
   }
 })
 
+// `.mailmap` sits outside the import inventory, so the scans above never read
+// it. It was the file that still named a QQ mailbox and treated a noreply
+// account as the canonical author. Public attribution for those mappings is
+// the project identity, and the QQ mailbox is not part of the tracked file.
+test('mailmap uses the project identity and does not name a QQ mailbox', () => {
+  const source = readFileSync(join(ROOT, '.mailmap'), 'utf8')
+  assert.doesNotMatch(source, /[A-Za-z0-9._%+-]+@qq\.com/iu)
+  const mappings = source.split('\n').filter((line) => line.length > 0 && !line.startsWith('#'))
+  assert.ok(mappings.length > 0)
+  for (const line of mappings) {
+    assert.equal(line.startsWith('yc <yc@regrevia.com> '), true, line)
+  }
+  for (const address of [
+    'maintainer@regrevia.invalid',
+    'lead@revia.local',
+    'revia-source@users.noreply.github.com',
+    'regevia@users.noreply.github.com',
+    'regrevia@users.noreply.github.com',
+  ]) {
+    assert.equal(source.includes(`yc <yc@regrevia.com> <${address}>`), true, address)
+  }
+})
+
 test('source import inventory is explicit, path-safe, and digest-bound', () => {
   const inventory = JSON.parse(readFileSync(
     join(ROOT, 'SOURCE_IMPORT_MANIFEST.json'),
