@@ -55,3 +55,19 @@ response with zero cards. This adapter does not infer effects or parse prose.
 The trial control counts stale revisions and incorrect effects as failures
 and leaves incomplete cost data unknown. Detailed definitions, effect
 contracts, and independent counterbalanced trials remain pending.
+
+To inspect a definition or capability declaration, take the graph revision
+from a summary and request an exact module name. Example from this directory:
+
+```sh
+project=../../examples/agent-expense-review
+revision=$(python3 -B context.py "$project" intake | python3 -c 'import json,sys; print(json.load(sys.stdin)["graph_revision"])')
+python3 -B context.py "$project" agent.expense.intake --revision "$revision" --source-offset 0
+```
+
+Each source page includes its zero-based Unicode character offset and the
+one-based line containing the first character. While truncated, advance by
+the character count of the decoded text, retaining the same revision.
+The checker validates the graph each time. The adapter verifies the selected
+file against its checked digest before returning any source. Pages stay
+within 1,200 bytes even when one declaration exceeds the whole budget.

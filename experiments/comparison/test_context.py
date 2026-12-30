@@ -34,3 +34,47 @@ class CheckedContext(unittest.TestCase):
             (project / "modules/domain.re").write_text("broken")
             with self.assertRaisesRegex(ValueError, "check failed"):
                 query(project, "domain", before["graph_revision"])
+
+    def test_source_requires_revision_and_exact_module(self):
+        revision = query(PROJECT, "api")["graph_revision"]
+        with self.assertRaisesRegex(ValueError, "revision"):
+            query(PROJECT, "agent.expense.api", source_offset=0)
+        with self.assertRaisesRegex(ValueError, "stale"):
+            query(PROJECT, "agent.expense.api", "old", source_offset=0)
+        self.assertFalse(query(PROJECT, "api", revision, source_offset=0)["cards"])
+        offset = (PROJECT / "modules/api.re").read_bytes().decode().index("export serve")
+        result = query(PROJECT, "agent.expense.api", revision, source_offset=offset)
+        self.assertEqual(result["cards"][0]["text"].splitlines()[0], "export serve")
+        self.assertIn("db.write@0.1.0", result["cards"][0]["text"].splitlines()[1])
+        self.assertEqual(result["cards"][0]["first_line"], 4)
+        self.assertLessEqual(len(encode(result)), result["max_bytes"])
+
+    def test_source_changed_after_check_is_rejected(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / "project"
+            shutil.copytree(PROJECT, project)
+            revision = query(project, "api")["graph_revision"]
+            run = subprocess.run
+
+            def edit(*args, **kwargs):
+                checked = run(*args, **kwargs)
+                (project / "modules/api.re").write_text("edited after check")
+                return checked
+
+            with patch("context.subprocess.run", side_effect=edit):
+                with self.assertRaisesRegex(ValueError, "changed"):
+                    query(project, "agent.expense.api", revision, source_offset=0)
+
+    def test_source_pages_reconstruct_only_the_requested_module(self):
+        revision = query(PROJECT, "intake")["graph_revision"]
+        text = ""
+        while True:
+            result = query(PROJECT, "agent.expense.intake", revision, source_offset=len(text))
+            self.assertLessEqual(len(encode(result)), 1200)
+            page = result["cards"][0]["text"]
+            self.assertTrue(page)
+            text += page
+            if not result["truncated"]:
+                break
+        self.assertEqual(text, (PROJECT / "modules/intake.re").read_bytes().decode())
