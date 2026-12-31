@@ -39,7 +39,7 @@ sibling request, lets the handler return and requires cancellation without a
 success response. It checks a fresh request before and after an injected
 handler error. All workers join in each of five rounds. This tests cancellation
 at a handler boundary. It does not promise interruption of a blocked read.
-The separate Python control detects strictly increasing synthetic counters
+The separate Python control detects nondecreasing synthetic counters with at least one increase
 and refuses gaps or stale ticks. Live resource sampling, slow clients,
 compatibility replay and long-duration comparison remain pending.
 
@@ -71,3 +71,22 @@ the character count of the decoded text, retaining the same revision.
 The checker validates the graph each time. The adapter verifies the selected
 file against its checked digest before returning any source. Pages stay
 within 1,200 bytes even when one declaration exceeds the whole budget.
+
+
+## Reading scalar-cold/2 and trial plans
+
+Before collecting ten observations per implementation, fix the statistic
+as candidate median nanoseconds divided by baseline median nanoseconds.
+For each population median use the second and ninth ordered observations
+as endpoints. Under independent identically distributed runs per group,
+each interval misses with probability at most 22/1024 by the binomial sign
+test. Dividing opposite endpoints bounds the ratio with at least 95.7%
+joint coverage by the union bound. Cold launches may share thermal or
+scheduler effects, so treat this as a diagnostic. Only a lower bound above
+one flags a slowdown for this ten-sample run. An overlapping interval
+remains inconclusive. Mismatched recorded outcomes suppress the ratio.
+
+For a preregistered study pass the unique nonempty trial IDs as
+`trials(rows, expected, revision, planned=ids)`. Each submitted row needs
+a matching `trial_id`. Duplicates and unplanned IDs invalidate the batch.
+Omitted trials remain in the denominator and make total cost unknown.

@@ -25,3 +25,27 @@ class Controls(unittest.TestCase):
                          dict(expected=4, passed=1, failed=2, missing=1, tokens=None))
         self.assertIsNone(trials([{**clean, "tokens": None}], 1, "current")["tokens"])
         self.assertEqual(trials([clean], 1, "current")["tokens"], 12)
+
+    def test_ratio_needs_matching_results_and_a_baseline(self):
+        from compare import timing
+        fast = timing([10] * 10, [10] * 10, True)
+        slow = timing([20] * 10, [10] * 10, True)
+        self.assertGreater(slow["ratio"], fast["ratio"])
+        self.assertEqual(slow["control"], "slowdown")
+        self.assertEqual(slow["interval"], [2, 2])
+        self.assertIsNone(timing([1], [], True)["ratio"])
+        self.assertIsNone(timing([1], [10], False)["ratio"])
+        self.assertIsNone(timing([1], [10], True)["interval"])
+
+    def test_growth_with_plateaus_and_invalid_windows(self):
+        rows = [dict(tick=i, tasks=2, descriptors=7, rss=1024+i//2) for i in range(5)]
+        self.assertEqual(churn(rows), "fault-observed")
+        self.assertEqual(churn(rows + [None]), "not_evaluated")
+        self.assertEqual(churn(rows[1:]+[rows[-1]]), "not_evaluated")
+
+    def test_duplicate_or_unknown_trial_cannot_replace_missing_trial(self):
+        row = dict(trial_id="a", hidden_tests=True, effects_match=True, revision="r", tokens=2)
+        for other in ("a", "unknown", None):
+            with self.assertRaises(ValueError):
+                trials([row, {**row, "trial_id": other}], 2, "r", planned=["a", "b"])
+        self.assertEqual(trials([row], 2, "r", planned=["a", "b"])["missing"], 1)
